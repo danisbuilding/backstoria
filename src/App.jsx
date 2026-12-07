@@ -574,6 +574,7 @@ export default function App() {
   const [saved, setSaved] = useState([]);
   const [login, setLogin] = useState(null);
   const user = session?.user || null;
+  const myTl = mine.find((t) => t.data.mine) || null;
 
   useEffect(() => { const f = () => { setRoute(parse()); setMine(localTimelines()); }; window.addEventListener('popstate', f); return () => window.removeEventListener('popstate', f); }, []);
   useEffect(() => {
@@ -607,8 +608,12 @@ export default function App() {
     <div className="app">
       <header className="top">
         <Logo />
+        <nav className="mainnav" aria-label="Main">
+          <button className={route.name === 'edit' && myTl && route.lid === myTl.lid ? 'on' : ''} onClick={() => go(myTl ? `/t/${myTl.lid}` : '/new')}>Mine</button>
+          <button className={route.name === 'home' ? 'on' : ''} onClick={() => go('/')}>People</button>
+          <button className={route.name === 'compare' ? 'on' : ''} onClick={() => go(myTl ? `/compare?p=l:${myTl.lid}` : '/compare')}>Compare</button>
+        </nav>
         <div className="top-right">
-          {(mine.length > 0 || saved.length > 0) && route.name !== 'home' && <button className="link" onClick={() => go('/')}>People</button>}
           {user ? <button className="link" onClick={() => signOut()} title={user.email}>Log out</button> : <button className="link" onClick={() => needLogin()}>Log in</button>}
         </div>
       </header>
