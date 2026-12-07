@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { WORDMARK_VIEWBOX, WORDMARK_PATH } from './wordmark.js';
-import { ensureFont, FONT_LANDING } from './fonts.js';
 import './landing.css';
 
 // ---------- sample life (illustration only) ----------
@@ -199,7 +198,6 @@ export default function Landing({ onStart, onLogin }) {
   const cmpRef = useRef(null);
   const reduce = useRef(reducedMotion()).current;
 
-  useEffect(() => { ensureFont(FONT_LANDING); }, []);
 
   useEffect(() => {
     if (!auto || held || reduce) return undefined;
