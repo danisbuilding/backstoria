@@ -278,6 +278,7 @@ const Toggle = ({ label, on, onChange }) => (
 // ---------- timeline screen ----------
 const VIEWS = [['strata', 'Strata'], ['months', 'Months'], ['places', 'Places'], ['river', 'River'], ['spiral', 'Spiral'], ['ring', 'Ring'], ['map', 'Map']];
 const MAP_COLORS = ['#B9502F', '#4F6B7A', '#E3B458', '#7E9C8E', '#8C5A3C', '#22303A'];
+const MAX_COMPARE = 4;
 const mapColor = (data) => (PALETTES[data.palette || 'earth'] || PALETTES.earth).c[0];
 const MapLoading = () => <p className="muted small">Loading map…</p>;
 
@@ -460,6 +461,7 @@ function CompareScreen({ route, mine, saved }) {
   const [people, setPeople] = useState(null);
   const [mode, setMode] = useState('real');
   const [cview, setCview] = useState('rows');
+  const [hidden, setHidden] = useState([]);
   const [range, setRange] = useState(null);
   const [picking, setPicking] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -467,7 +469,7 @@ function CompareScreen({ route, mine, saved }) {
   useEffect(() => {
     (async () => {
       const out = [];
-      for (const id of route.ids) {
+      for (const id of route.ids.slice(0, MAX_COMPARE)) {
         if (id.startsWith('l:')) { const t = mine.find((x) => x.lid === id.slice(2)); if (t) out.push({ id, label: t.data.mine ? 'You' : t.data.name.split(' ')[0], data: t.data }); }
         else if (id.startsWith('s:')) {
           const s = saved.find((x) => x.slug === id.slice(2)) || (await getShared(id.slice(2)).catch(() => null));
@@ -485,12 +487,16 @@ function CompareScreen({ route, mine, saved }) {
   }, [people, mode]);
   useEffect(() => setRange(full), [full[0], full[1]]);
   if (!people || !range) return <main className="narrow"><TopBar left={<Logo />} /><p className="muted">Loading…</p></main>;
-  const ov = overlaps(people);
+  const all = people.map((p, i) => ({ ...p, color: MAP_COLORS[i % MAP_COLORS.length] }));
+  const shown = all.filter((p) => !hidden.includes(p.id));
+  const toggleShown = (id) => setHidden((h) => (h.includes(id) ? h.filter((x) => x !== id) : shown.length > 1 ? [...h, id] : h));
+  const ov = overlaps(shown).sort((a, b) => (b.who.length === shown.length) - (a.who.length === shown.length) || a.from - b.from);
   const pal = PALETTES[(people[0] && people[0].data.palette) || 'earth'].c;
   const sharedColors = {};
   [...new Set(ov.map((o) => o.key))].forEach((k, i) => (sharedColors[k] = [pal[0], pal[2], pal[1], pal[4] || pal[3], pal[5] || pal[3], pal[3]][i % 6]));
   const [lo, hi] = range;
   const toggleId = (id) => {
+    if (!route.ids.includes(id) && route.ids.length >= MAX_COMPARE) return;
     const ids = route.ids.includes(id) ? route.ids.filter((x) => x !== id) : [...route.ids, id];
     go(`/compare?p=${ids.join(',')}`);
   };
@@ -500,6 +506,15 @@ function CompareScreen({ route, mine, saved }) {
     <main>
       <TopBar back={hasShared && canGoBack() ? { label: 'Back', onClick: () => goBack('/', go) } : null} left={<Logo />} title="Compare" titleVisible={scrolled} right={<IconBtn name="people" label="Choose people" onClick={() => setPicking(true)} />} />
       <TitleBlock title="Compare" sub={people.length ? people.map((p) => p.label).join(' + ') : 'Pick who to compare'} onHidden={setScrolled} />
+      {all.length > 1 && (
+        <div className="who-chips">
+          {all.map((p) => (
+            <button key={p.id} className={hidden.includes(p.id) ? '' : 'on'} onClick={() => toggleShown(p.id)} aria-pressed={!hidden.includes(p.id)}>
+              <i style={{ background: p.color }} />{p.label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="seg"><button className={mode === 'real' ? 'on' : ''} onClick={() => setMode('real')}>Real dates</button><button className={mode === 'age' ? 'on' : ''} onClick={() => setMode('age')}>By age</button></div>
       {people.length >= 1 && (
         <>
@@ -510,20 +525,20 @@ function CompareScreen({ route, mine, saved }) {
           </div>
           <div className="seg small-seg"><button className={cview === 'rows' ? 'on' : ''} onClick={() => setCview('rows')}>Rows</button><button className={cview === 'map' ? 'on' : ''} onClick={() => { setCview('map'); track('view_opened', 'compare_map'); }}>Map</button></div>
           {cview === 'map' ? (
-            <Suspense fallback={<MapLoading />}><MapView people={people.map((p, i) => ({ label: p.label, data: p.data, color: MAP_COLORS[i % MAP_COLORS.length] }))} mode={mode} /></Suspense>
+            <Suspense fallback={<MapLoading />}><MapView people={shown} mode={mode} /></Suspense>
           ) : (
-            <CompareRows people={people} mode={mode} range={range} sharedColors={sharedColors} />
+            <CompareRows people={shown} mode={mode} range={range} sharedColors={sharedColors} />
           )}
           {mode === 'real' ? (
             <div className="list">
               <h3 className="label">Overlaps</h3>
               {ov.length === 0 && <p className="muted small">No shared places yet.</p>}
               {ov.map((o, i) => (
-                <div key={i} className="list-row static"><i className="sw" style={{ background: sharedColors[o.key] }} /><span className="grow"><b>{o.label}</b> · {o.who.length === people.length && people.length > 2 ? `all ${people.length}` : o.who.map((w) => people[w].label).join(' + ')}</span><span className="mono small">{Math.floor(o.from)}–{fmtYear(o.to)}</span></div>
+                <div key={i} className="list-row static"><i className="sw" style={{ background: sharedColors[o.key] }} /><span className="grow"><b>{o.label}</b> · {o.who.length === shown.length && shown.length > 2 ? `all ${shown.length}` : o.who.map((w) => shown[w].label).join(' + ')}</span><span className="mono small">{Math.floor(o.from)}–{fmtYear(o.to)}</span></div>
               ))}
             </div>
           ) : (
-            <AgeCard people={people} />
+            <AgeCard people={shown} />
           )}
         </>
       )}
@@ -531,11 +546,15 @@ function CompareScreen({ route, mine, saved }) {
         <Sheet title="Compare who?" onClose={() => setPicking(false)}>
           <div className="stack">
             {candidates.length === 0 && <p className="muted">Nobody saved yet. Open a friend’s link to compare.</p>}
-            {candidates.map((c) => (
-              <button key={c.id} className={`pcard ${route.ids.includes(c.id) ? 'on' : ''}`} onClick={() => toggleId(c.id)}>
+            <p className="muted small">Up to {MAX_COMPARE} people.</p>
+            {candidates.map((c) => {
+              const on = route.ids.includes(c.id), full = !on && route.ids.length >= MAX_COMPARE;
+              return (
+              <button key={c.id} className={`pcard ${on ? 'on' : ''}`} disabled={full} style={full ? { opacity: 0.4 } : undefined} onClick={() => toggleId(c.id)}>
                 <span className="pcard-top"><i className="check" />{c.name}</span><MiniStrip data={c.data} h={16} />
               </button>
-            ))}
+              );
+            })}
             <button className="btn" onClick={() => setPicking(false)}>Compare {route.ids.length}</button>
           </div>
         </Sheet>

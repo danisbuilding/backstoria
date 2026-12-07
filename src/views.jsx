@@ -316,7 +316,7 @@ export function CompareRows({ people, mode, range, sharedColors }) {
         const birth = ymToNum(p.data.birth) - shift;
         return (
           <div key={i} className="cmp-row">
-            <span className="cmp-name">{p.label}</span>
+            <span className="cmp-name">{p.color && <i className="cmp-dot" style={{ background: p.color }} />}{p.label}</span>
             <div className="cmp-track">
               {birth > t0 && <div className="prebirth" style={{ width: `${Math.min(100, pct(birth))}%` }} />}
               {placeSpans(p.data).map((c) => {

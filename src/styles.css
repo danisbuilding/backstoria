@@ -311,3 +311,11 @@ main.start { padding-bottom: 24px; }
 .map-fix input { flex: 1; height: 40px; border: 1.5px solid var(--line); border-radius: 10px; padding: 0 12px; font: inherit; }
 .btn.small { height: 40px; padding: 0 16px; }
 .small-seg { margin-left: 0; }
+
+/* ---------- compare: people chips ---------- */
+.who-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.who-chips button { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--muted); font-weight: 500; text-decoration: line-through; }
+.who-chips button.on { border-color: var(--ink); color: var(--ink); text-decoration: none; }
+.who-chips i { width: 10px; height: 10px; border-radius: 50%; }
+.who-chips button:not(.on) i { opacity: .35; }
+.cmp-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
