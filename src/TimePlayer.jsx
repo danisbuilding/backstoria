@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { track } from './api.js';
 
 const SPEED = 2.4; // years per second
 
@@ -42,8 +43,8 @@ const PlayIcon = () => <svg width="13" height="15" viewBox="0 0 14 16"><path d="
 const PauseIcon = () => <svg width="13" height="15" viewBox="0 0 14 16"><rect x="1" y="1" width="4" height="14" rx="1" fill="#fff" /><rect x="9" y="1" width="4" height="14" rx="1" fill="#fff" /></svg>;
 const ReplayIcon = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4.5h4.5" /></svg>;
 
-export function TimePlayer({ t0, t1, pb, label, cta = 'Watch timeline' }) {
-  if (!pb.open) return <PlayLink onClick={pb.start} text={cta} />;
+export function TimePlayer({ t0, t1, pb, label, tag, cta = 'Watch timeline' }) {
+  if (!pb.open) return <PlayLink onClick={() => { track('playback_started', tag); pb.start(); }} text={cta} />;
   const cur = pb.t == null ? t1 : pb.t;
   const pct = ((cur - t0) / (t1 - t0)) * 100;
   const fresh = pb.t == null && !pb.playing;

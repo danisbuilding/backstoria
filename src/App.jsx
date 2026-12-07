@@ -4,7 +4,7 @@ import { TimePlayer, useTimePlayback, useFollow } from './TimePlayer.jsx';
 import { FullScreen, FsButton } from './FullScreen.jsx';
 import { asOfData, PALETTES, PALETTE_KEYS, typeLabel, newTimeline, normalizeShare, placeSpans, uid, fmtYm, fmtRange, byStart, nextStart, yearNum, ymToNum, nowNum, placeKey, overlaps, fmtYear } from './lib.js';
 import { ChapterSheet, ChapterFields, DateField, MiniPreview, TypeTiles, TypeIcon, TILES, newDraft, draftError, chapterFrom, applyDraft } from './inputs.jsx';
-import { setPending, getPending, sb, SITE, localTimelines, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
+import { countView, setPending, getPending, sb, SITE, localTimelines, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
 import { Strata, MiniStrip, Months, Places, River, Spiral, Ring, CompareRows } from './views.jsx';
 import { Icon, IconBtn, TopBar, TitleBlock, ViewSwitcher, BottomNav, Menu, goBack, canGoBack } from './ui.jsx';
 import Landing from './Landing.jsx';
@@ -254,8 +254,8 @@ function ShareSheet({ t, user, onUpdate, onClose, onLogin, view }) {
   const share = normalizeShare(t.data.share);
   const setShare = (s) => onUpdate({ ...t, data: { ...t.data, share: { ...share, ...s } } });
   const toggleType = (ty) => setShare({ hiddenTypes: share.hiddenTypes.includes(ty) ? share.hiddenTypes.filter((x) => x !== ty) : [...share.hiddenTypes, ty] });
-  const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {} };
-  const send = async () => { if (navigator.share) { try { await navigator.share({ title: `${t.data.name} · Backstoria`, url }); } catch {} } else copy(); };
+  const copy = async () => { track('link_copied'); try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {} };
+  const send = async () => { if (navigator.share) { track('link_copied', 'native'); try { await navigator.share({ title: `${t.data.name} · Backstoria`, url }); } catch {} } else copy(); };
   return (
     <Sheet title="Share" onClose={onClose}>
       <div className="stack">
@@ -311,7 +311,7 @@ function TimelineScreen({ data, editable, view, setView, onChange, header, foote
   const d = useMemo(() => asOfData(data, pb.t), [data, pb.t == null ? null : Math.round(pb.t * 24)]);
   useFollow(d.asOf, pb.playing);
   const [fs, setFs] = useState(false);
-  useEffect(() => { const on = () => setFs(true); window.addEventListener('bs:fullscreen', on); return () => window.removeEventListener('bs:fullscreen', on); }, []);
+  useEffect(() => { const on = () => { setFs(true); track('fullscreen_opened', view); }; window.addEventListener('bs:fullscreen', on); return () => window.removeEventListener('bs:fullscreen', on); }, [view]);
   const viewLabel = (VIEWS.find(([k]) => k === view) || [])[1] || '';
   const renderView = () => (
     <>
@@ -328,13 +328,13 @@ function TimelineScreen({ data, editable, view, setView, onChange, header, foote
     <>
       {header}
       <ViewSwitcher views={VIEWS} value={view} onChange={(k) => { setView(k); track('view_opened', k); }} />
-      {view !== 'map' && <TimePlayer t0={pt0} t1={pt1} pb={pb} label={(v, full) => (full ? 'now' : Math.floor(v))} />}
+      {view !== 'map' && <TimePlayer tag={view} t0={pt0} t1={pt1} pb={pb} label={(v, full) => (full ? 'now' : Math.floor(v))} />}
       <section className="view">
         {!fs && renderView()}
       </section>
       {fs && (
         <FullScreen title={data.name} label={viewLabel} onClose={() => setFs(false)}>
-          {view !== 'map' && <TimePlayer t0={pt0} t1={pt1} pb={pb} label={(v, full) => (full ? 'now' : Math.floor(v))} />}
+          {view !== 'map' && <TimePlayer tag={view} t0={pt0} t1={pt1} pb={pb} label={(v, full) => (full ? 'now' : Math.floor(v))} />}
           <section className="view">{renderView()}</section>
         </FullScreen>
       )}
@@ -500,6 +500,7 @@ function CompareScreen({ route, mine, saved }) {
       }
       setPeople(out);
       if (out.length < 2) setPicking(true);
+      else track('compare_viewed', out.length);
     })();
   }, [route.ids.join(','), mine.length, saved.length]);
   const full = useMemo(() => {
@@ -510,7 +511,7 @@ function CompareScreen({ route, mine, saved }) {
   useEffect(() => setRange(full), [full[0], full[1]]);
   const pb = useTimePlayback(full[0], full[1]);
   const [fs, setFs] = useState(false);
-  useEffect(() => { const on = () => setFs(true); window.addEventListener('bs:fullscreen', on); return () => window.removeEventListener('bs:fullscreen', on); }, []);
+  useEffect(() => { const on = () => { setFs(true); track('fullscreen_opened', 'compare'); }; window.addEventListener('bs:fullscreen', on); return () => window.removeEventListener('bs:fullscreen', on); }, []);
   if (!people || !range) return <main className="narrow"><TopBar left={<Logo />} /><p className="muted">Loading…</p></main>;
   const all = people.map((p, i) => ({ ...p, color: MAP_COLORS[i % MAP_COLORS.length] }));
   const shown = all.filter((p) => !hidden.includes(p.id));
@@ -546,7 +547,7 @@ function CompareScreen({ route, mine, saved }) {
             <Suspense fallback={<MapLoading />}><MapView people={shown} mode={mode} /></Suspense>
           ) : (
             <>
-              <TimePlayer t0={full[0]} t1={full[1]} pb={pb} label={(v, end) => (mode === 'age' ? `age ${Math.floor(v)}` : end ? 'now' : Math.floor(v))} />
+              <TimePlayer tag="compare" t0={full[0]} t1={full[1]} pb={pb} label={(v, end) => (mode === 'age' ? `age ${Math.floor(v)}` : end ? 'now' : Math.floor(v))} />
               <CompareRows people={pb.t == null ? shown : shown.map((p) => ({ ...p, data: asOfData(p.data, mode === 'age' ? ymToNum(p.data.birth) + pb.t : pb.t) }))} mode={mode} range={range} sharedColors={sharedColors} />
             </>
           )}
@@ -670,6 +671,7 @@ export default function App() {
   const myTl = mine.find((t) => t.data.mine) || null;
 
   useEffect(() => { const f = () => { setRoute(parse()); setMine(localTimelines()); }; window.addEventListener('popstate', f); return () => window.removeEventListener('popstate', f); }, []);
+  useEffect(() => { countView({ home: 'home', new: 'new', edit: 'timeline', shared: 'shared', compare: 'compare' }[route.name] || 'other'); }, [route.name, route.slug, route.lid]);
   useEffect(() => {
     if (!sessionStorage.getItem('bs.v')) { sessionStorage.setItem('bs.v', '1'); track('visit'); }
     sb.auth.getSession().then(({ data }) => setSession(data.session));

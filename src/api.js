@@ -29,8 +29,24 @@ export function removeLocal(lid) { setLocalTimelines(localTimelines().filter((x)
 export const createLocal = (data) => upsertLocal({ lid: uid(), rid: null, slug: null, isShared: true, data });
 
 // ---------- events (Gossip counts only) ----------
+// Gossip beacon (functions/api/hit.js). The owner's browsers carry a cookie set
+// from the dashboard that turns counting off.
+const uncounted = () => /(?:^|;\s*)backstoria_uncounted=1/.test(document.cookie);
+function hit(data) {
+  if (uncounted()) return;
+  try {
+    const body = JSON.stringify(data);
+    const queued = navigator.sendBeacon && navigator.sendBeacon('/api/hit', new Blob([body], { type: 'application/json' }));
+    if (!queued) fetch('/api/hit', { method: 'POST', body, keepalive: true }).catch(() => {});
+  } catch {}
+}
 export function track(name, detail) {
-  sb.from('events').insert({ name, detail: detail ? String(detail).slice(0, 40) : null }).then(() => {}, () => {});
+  hit({ t: 'act', k: name, d: detail == null ? null : String(detail).slice(0, 24) });
+}
+let arrived = false;
+export function countView(kind) {
+  hit({ t: 'view', k: kind, r: arrived ? '' : document.referrer });
+  arrived = true;
 }
 
 // ---------- auth ----------

@@ -1,0 +1,10 @@
+# Cloudflare Pages config (Git-connected project "backstoria"). This file is the
+# source of truth for bindings: D1 "backstoria-gossip" holds Gossip's counts.
+name = "backstoria"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "backstoria-gossip"
+database_id = "643d1f90-6983-45ac-b23c-51087f0308f4"

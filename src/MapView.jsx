@@ -5,6 +5,7 @@ import { placeSpans, ymToNum, nowNum, colorOf, fmtYear } from './lib.js';
 import { draw, fitProjection, stateAt, MOVE_YEARS } from './mapdraw.js';
 import { knownGeo, geocode, geoKey } from './geo.js';
 import { useWidth } from './views.jsx';
+import { track } from './api.js';
 import { SpeedChip, RATES, PlayLink, CloseBtn } from './TimePlayer.jsx';
 
 const LAND = feature(landTopo, landTopo.objects.land);
@@ -98,7 +99,7 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
   const scrub = (v) => { touched.current = true; setPlaying(false); setT(+v); };
   const ended = !playing && t >= t1 - 0.01;
   const play = () => { touched.current = true; if (ended) { setT(t0); setPlaying(true); return; } setPlaying(!playing); };
-  const start = () => { touched.current = true; setOpen(true); setT(t0); setPlaying(true); };
+  const start = () => { track('playback_started', people.length > 1 ? 'compare_map' : 'map'); touched.current = true; setOpen(true); setT(t0); setPlaying(true); };
   const close = () => { setPlaying(false); setOpen(false); setT(t1); };
   const x = (v) => `${((v - t0) / (t1 - t0)) * 100}%`;
   const missingAll = plan.flatMap((p) => p.missing);
