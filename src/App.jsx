@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import { PALETTES, PALETTE_KEYS, TYPES, typeLabel, newTimeline, placeSpans, assignPlaceColor, placeColorMap, uid, nowYm, fmtYm, ymToNum, nowNum, placeKey, overlaps, fmtYear } from './lib.js';
+import { PALETTES, PALETTE_KEYS, TYPES, typeLabel, newTimeline, normalizeShare, placeSpans, assignPlaceColor, placeColorMap, uid, nowYm, fmtYm, ymToNum, nowNum, placeKey, overlaps, fmtYear } from './lib.js';
 import { setPending, getPending, sb, SITE, localTimelines, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
 import { Strata, MiniStrip, Months, Places, River, Spiral, Ring, CompareRows } from './views.jsx';
 import { Icon, IconBtn, TopBar, TitleBlock, ViewSwitcher, BottomNav, Menu, goBack, canGoBack } from './ui.jsx';
@@ -147,7 +147,7 @@ function Start({ route, onCreated }) {
           <div className="placeholder-strip"><span>{fmtYm(birth)}</span><span>now</span></div>
           <h1>{mine ? 'Where were you born?' : `Where was ${name.split(' ')[0]} born?`}</h1>
           <label className="field"><span>First place</span><input required value={place} onChange={(e) => setPlace(e.target.value)} placeholder="City, Country" autoFocus /></label>
-          <p className="muted small">It fills the whole line until you add the next move.</p>
+          <p className="muted small">City is enough, no street addresses. It fills the whole line until you add the next move.</p>
           <button className="btn">Start</button>
         </form>
       )}
@@ -189,6 +189,7 @@ function ChapterForm({ data, chapter, onSave, onDelete, onClose }) {
           <input required value={title} onChange={(e) => setTitle(e.target.value)} list={type === 'place' ? 'places' : undefined} placeholder={type === 'place' ? 'City, Country' : ''} autoFocus={isNew} />
           <datalist id="places">{placeNames.map((n) => <option key={n} value={n} />)}</datalist>
         </label>
+        {type === 'place' && <p className="muted small">City is enough, no street addresses.</p>}
         {type === 'place' && placeNames.length > 0 && (
           <div className="chips">{placeNames.map((n) => <button type="button" key={n} className={`chip ${title === n ? 'on' : ''}`} onClick={() => setTitle(n)}>{n.split(',')[0]}</button>)}</div>
         )}
@@ -228,10 +229,21 @@ function ShareSheet({ t, user, onUpdate, onClose, onLogin, view }) {
   useEffect(() => { track('share_opened'); }, []);
   useEffect(() => { if (t.rid) saveCount(t.rid).then(setCount); }, [t.rid]);
   useEffect(() => {
-    if (!user || t.rid) return;
+    if (!user || t.rid || !t.data.mine) return;
     setErr('');
     pushTimeline(t, user.id).then((nt) => nt && nt.rid && onUpdate(nt)).catch((e) => setErr(e.message || 'Could not save. Try again.'));
   }, [user, t.rid, tries]);
+  if (!t.data.mine) {
+    return (
+      <Sheet title="Share" onClose={onClose}>
+        <div className="stack">
+          <p>Links are off for timelines you write about someone else.</p>
+          <p className="muted">{t.data.name.split(' ')[0]} hasn’t seen or agreed to what’s on it. You can still keep it here and compare it with yours.</p>
+          <button className="btn ghost" onClick={onClose}>OK</button>
+        </div>
+      </Sheet>
+    );
+  }
   if (!user) {
     return (
       <Sheet title="Share" onClose={onClose}>
@@ -249,7 +261,7 @@ function ShareSheet({ t, user, onUpdate, onClose, onLogin, view }) {
     );
   }
   const url = `${SITE}/s/${t.slug}${linkView !== 'strata' ? `?v=${linkView}` : ''}`;
-  const share = t.data.share || { showNotes: true, hiddenTypes: [] };
+  const share = normalizeShare(t.data.share);
   const setShare = (s) => onUpdate({ ...t, data: { ...t.data, share: { ...share, ...s } } });
   const toggleType = (ty) => setShare({ hiddenTypes: share.hiddenTypes.includes(ty) ? share.hiddenTypes.filter((x) => x !== ty) : [...share.hiddenTypes, ty] });
   const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {} };
@@ -265,6 +277,7 @@ function ShareSheet({ t, user, onUpdate, onClose, onLogin, view }) {
           <Toggle label="Show notes" on={share.showNotes !== false} onChange={(v) => setShare({ showNotes: v })} />
           {['job', 'school', 'relationship', 'other'].map((ty) => <Toggle key={ty} label={`Show ${typeLabel(ty).toLowerCase()}`} on={!share.hiddenTypes.includes(ty)} onChange={() => toggleType(ty)} />)}
         </div>
+        <p className="muted small">Shared links show birth year only. Schools and relationships are off unless you turn them on.</p>
         <p className="muted small">Saved by {count} {count === 1 ? 'person' : 'people'}</p>
       </div>
     </Sheet>

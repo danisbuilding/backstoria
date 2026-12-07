@@ -47,15 +47,31 @@ export const nowNum = () => ymToNum(nowYm()) + 1 / 12;
 export const fmtYm = (ym) => {
   if (!ym) return 'now';
   const [y, m] = ym.split('-').map(Number);
-  return `${MON[(m || 1) - 1]} ${y}`;
+  return m ? `${MON[m - 1]} ${y}` : String(y); // shared links carry birth as a year only
 };
 export const yearOf = (ym) => (ym ? ym.slice(0, 4) : 'now');
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 export const placeKey = (name) => (name || '').split(',')[0].trim().toLowerCase();
-export const slugify = (name) =>
-  ((name || 'backstory').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'backstory') +
-  '-' + Math.random().toString(36).slice(2, 6);
+// Share links: 14 random chars (a-z0-9), ~72 bits. No name, so links can't be guessed
+// from someone's name and don't reveal it in chat previews.
+export const randomSlug = (len = 14) => {
+  const a = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(len * 2));
+  let out = '';
+  for (const b of bytes) { if (b < 252) out += a[b % 36]; if (out.length === len) break; }
+  return out.length === len ? out : randomSlug(len);
+};
+
+// Share settings. v2 hides schools and relationships unless the owner turns them on.
+// Older timelines (no v) get those defaults too; get_shared applies the same rule.
+export const DEFAULT_HIDDEN = ['school', 'relationship'];
+export function normalizeShare(share) {
+  const s = share || {};
+  const hidden = s.hiddenTypes || [];
+  if (s.v >= 2) return { showNotes: s.showNotes !== false, hiddenTypes: hidden, v: 2 };
+  return { showNotes: s.showNotes !== false, hiddenTypes: [...new Set([...hidden, ...DEFAULT_HIDDEN])], v: 2 };
+}
 
 export function lum(hex) {
   const h = hex.replace('#', '');
@@ -65,7 +81,7 @@ export function lum(hex) {
 export const textOn = (hex) => (lum(hex) < 0.22 ? '#FFFFFF' : '#161616');
 
 export function newTimeline({ name, birth, palette, mine }) {
-  return { v: 1, name, birth, palette: palette || 'earth', mine: !!mine, placeColors: {}, chapters: [], share: { showNotes: true, hiddenTypes: [] } };
+  return { v: 1, name, birth, palette: palette || 'earth', mine: !!mine, placeColors: {}, chapters: [], share: { showNotes: true, hiddenTypes: [...DEFAULT_HIDDEN], v: 2 } };
 }
 
 // Place chapters sorted, with derived end = next start

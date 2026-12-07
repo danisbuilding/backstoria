@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { slugify, uid } from './lib.js';
+import { randomSlug, uid } from './lib.js';
 
 const URL = import.meta.env.VITE_SUPABASE_URL || 'https://ruqlfrsbkhrmgyeqiqnb.supabase.co';
 const KEY = import.meta.env.VITE_SUPABASE_KEY || 'sb_publishable_5Zh_UOMKasgVSnBTVFZTmg_9jOet0-o';
@@ -61,7 +61,7 @@ async function pushTimelineRaw(t, userId) {
     if (error) throw error;
     return t;
   }
-  const slug = slugify(t.data.name);
+  const slug = randomSlug();
   const { data, error } = await sb.from('timelines').insert({ slug, data: t.data, is_shared: t.isShared !== false }).select('id, slug').single();
   if (error) throw error;
   track('timeline_saved');
