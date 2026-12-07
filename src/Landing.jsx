@@ -232,7 +232,7 @@ export default function Landing({ onStart, onLogin }) {
       <section className={`lp-hero lp-wrap ${play ? 'play' : ''}`}>
         <div className="lp-hero-text">
           <h1 className="lp-fx">Your life,<br />in layers.</h1>
-          <p className="lp-fx lp-sub" style={{ animationDelay: '.12s' }}>Every place you’ve lived, studied, worked and loved. Share one link. Compare lives side by side.</p>
+          <p className="lp-fx lp-sub" style={{ animationDelay: '.12s' }}>Easily share and compare everywhere you’ve lived and loved.</p>
           <div className="lp-cta-desk">
             <button className="lp-btn" onClick={onStart}>Start mine →</button>
             <p className="lp-small">No sign-up to start.</p>
