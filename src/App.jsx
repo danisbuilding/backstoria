@@ -60,7 +60,7 @@ function Login({ onClose, onDone, reason }) {
         <form onSubmit={send} className="stack">
           {reason && <p className="muted">{reason}</p>}
           <label className="field"><span>Email</span><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" /></label>
-          <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send code'}</button>
+          <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send sign-in link'}</button>
           <p className="muted small">No password. We email you a sign-in link.</p>
         </form>
       ) : (
