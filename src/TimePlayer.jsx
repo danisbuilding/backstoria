@@ -73,11 +73,16 @@ export function SpeedChip({ rate, onClick }) {
 export function useFollow(t, playing) {
   useEffect(() => {
     if (!playing || t == null) return;
-    const el = document.querySelector('section.view [data-frontier]');
+    const all = document.querySelectorAll('section.view [data-frontier]');
+    const el = all[all.length - 1];
     if (!el) return;
-    const r = el.getBoundingClientRect(), vh = window.innerHeight;
-    if (r.bottom > vh * 0.72) window.scrollBy(0, r.bottom - vh * 0.62);
-    else if (r.top < 190) window.scrollBy(0, r.top - vh * 0.45);
+    const box = el.closest('.fs-body');
+    const r = el.getBoundingClientRect();
+    const top = box ? box.getBoundingClientRect().top : 0, vh = box ? box.clientHeight : window.innerHeight;
+    const by = (dy) => (box ? box.scrollBy(0, dy) : window.scrollBy(0, dy));
+    const y0 = r.top - top, y1 = r.bottom - top;
+    if (y1 > vh * 0.72) by(y1 - vh * 0.62);
+    else if (y0 < (box ? 70 : 190)) by(y0 - vh * 0.45);
   }, [t, playing]);
 }
 

@@ -335,3 +335,18 @@ main.start { padding-bottom: 24px; }
 .play-link { display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; padding: 4px 0; margin: -6px 0 10px; color: var(--muted); font: 500 13.5px Inter, sans-serif; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); cursor: pointer; }
 .play-link:hover { color: var(--ink); }
 .tp-close { flex: none; width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+
+/* ---------- full screen ---------- */
+.fs-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; flex: none; }
+.fs-btn.with-text { width: auto; height: 32px; padding: 0 2px; border-radius: 8px; color: var(--muted); font: 500 13.5px Inter, sans-serif; }
+.fs-btn.with-text span { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.fs-btn.chip { width: 36px; height: 36px; border: 1.5px solid var(--line); background: rgba(255,255,255,.92); }
+.fs-overlay { position: fixed; inset: 0; z-index: 200; background: #fff; display: flex; flex-direction: column; }
+.fs-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: max(10px, env(safe-area-inset-top)) 16px 10px 20px; border-bottom: 1px solid var(--line); }
+.fs-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.fs-title b { font-family: var(--sg); font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs-close { width: 48px; height: 48px; flex: none; border: 0; border-radius: 50%; background: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+.fs-body { flex: 1; overflow: auto; padding: 14px 20px max(24px, env(safe-area-inset-bottom)); }
+.fs-body .tplayer { top: 0; }
+
+.tb-sep { width: 1px; height: 20px; background: var(--line); margin: 0 10px 0 4px; }

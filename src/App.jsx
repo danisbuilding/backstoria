@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState, useCallback, Suspense, lazy } from 'react';
 const MapView = lazy(() => import('./MapView.jsx'));
 import { TimePlayer, useTimePlayback, useFollow } from './TimePlayer.jsx';
+import { FullScreen, FsButton } from './FullScreen.jsx';
 import { asOfData, PALETTES, PALETTE_KEYS, typeLabel, newTimeline, normalizeShare, placeSpans, uid, fmtYm, fmtRange, byStart, nextStart, yearNum, ymToNum, nowNum, placeKey, overlaps, fmtYear } from './lib.js';
 import { ChapterSheet, ChapterFields, DateField, MiniPreview, TypeTiles, TypeIcon, TILES, newDraft, draftError, chapterFrom, applyDraft } from './inputs.jsx';
 import { setPending, getPending, sb, SITE, localTimelines, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
@@ -309,20 +310,34 @@ function TimelineScreen({ data, editable, view, setView, onChange, header, foote
   const pb = useTimePlayback(pt0, pt1);
   const d = useMemo(() => asOfData(data, pb.t), [data, pb.t == null ? null : Math.round(pb.t * 24)]);
   useFollow(d.asOf, pb.playing);
+  const [fs, setFs] = useState(false);
+  useEffect(() => { const on = () => setFs(true); window.addEventListener('bs:fullscreen', on); return () => window.removeEventListener('bs:fullscreen', on); }, []);
+  const viewLabel = (VIEWS.find(([k]) => k === view) || [])[1] || '';
+  const renderView = () => (
+    <>
+      {view === 'strata' && <Strata data={d} editable={editable && pb.t == null && !fs} selected={sel} onSelect={open} onMove={move} />}
+      {view === 'months' && <Months data={d} onSelect={open} />}
+      {view === 'places' && <Places data={d} onSelect={open} />}
+      {view === 'river' && <River data={d} onSelect={open} />}
+      {view === 'spiral' && <Spiral data={d} />}
+      {view === 'ring' && <Ring data={d} />}
+      {view === 'map' && <Suspense fallback={<MapLoading />}><MapView people={[{ label: data.name, color: mapColor(data), data }]} editable={editable} onGeo={editable && onChange ? (g) => onChange({ ...data, geo: { ...(data.geo || {}), ...g } }) : undefined} /></Suspense>}
+    </>
+  );
   return (
     <>
       {header}
       <ViewSwitcher views={VIEWS} value={view} onChange={(k) => { setView(k); track('view_opened', k); }} />
       {view !== 'map' && <TimePlayer t0={pt0} t1={pt1} pb={pb} label={(v, full) => (full ? 'now' : Math.floor(v))} />}
       <section className="view">
-        {view === 'strata' && <Strata data={d} editable={editable && pb.t == null} selected={sel} onSelect={open} onMove={move} />}
-        {view === 'months' && <Months data={d} onSelect={open} />}
-        {view === 'places' && <Places data={d} onSelect={open} />}
-        {view === 'river' && <River data={d} onSelect={open} />}
-        {view === 'spiral' && <Spiral data={d} />}
-        {view === 'ring' && <Ring data={d} />}
-        {view === 'map' && <Suspense fallback={<MapLoading />}><MapView people={[{ label: data.name, color: mapColor(data), data }]} editable={editable} onGeo={editable && onChange ? (g) => onChange({ ...data, geo: { ...(data.geo || {}), ...g } }) : undefined} /></Suspense>}
+        {!fs && renderView()}
       </section>
+      {fs && (
+        <FullScreen title={data.name} label={viewLabel} onClose={() => setFs(false)}>
+          {view !== 'map' && <TimePlayer t0={pt0} t1={pt1} pb={pb} label={(v, full) => (full ? 'now' : Math.floor(v))} />}
+          <section className="view">{renderView()}</section>
+        </FullScreen>
+      )}
       {!editable && selCh && (
         <div className="note-card"><div className="note-head"><b>{selCh.title}</b><span className="mono small">{fmtRange(selCh)}</span></div>{selCh.note && <p>{selCh.note}</p>}</div>
       )}
@@ -377,6 +392,7 @@ function EditScreen({ route, user, onNeedLogin, mine }) {
         title={t.data.name}
         titleVisible={scrolled}
         right={<>
+          <FsButton />
           <IconBtn name="share" label="Share" onClick={() => setSheet('share')} />
           <span className="menu-wrap"><IconBtn name="more" label="More" onClick={(e) => { e.stopPropagation(); setMenu(!menu); }} />
             {menu && <Menu onClose={() => setMenu(false)} items={[
@@ -447,7 +463,7 @@ function SharedScreen({ route, user, mine, saved, onNeedLogin, refreshSaved }) {
   const header = (
     <>
       <TopBar back={canGoBack() ? { label: 'Back', onClick: () => window.history.back() } : null} left={<Logo />} title={item.data.name} titleVisible={scrolled}
-        right={isMine ? <button className="link" onClick={() => { const t = mine.find((x) => x.rid === item.id); go(t ? `/t/${t.lid}` : '/'); }}>Edit</button> : !mine.length ? <button className="link" onClick={() => go('/new')}>Make yours</button> : null} />
+        right={<><FsButton />{(isMine || !mine.length) && <span className="tb-sep" />}{isMine ? <button className="link" onClick={() => { const t = mine.find((x) => x.rid === item.id); go(t ? `/t/${t.lid}` : '/'); }}>Edit</button> : !mine.length ? <button className="link" onClick={() => go('/new')}>Make yours</button> : null}</>} />
       <TitleBlock title={item.data.name} sub={`b. ${fmtYm(item.data.birth)} · ${isMine ? 'yours' : 'shared with you'}`} onHidden={setScrolled} />
     </>
   );
