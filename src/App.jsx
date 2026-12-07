@@ -3,6 +3,8 @@ import { PALETTES, PALETTE_KEYS, TYPES, typeLabel, newTimeline, normalizeShare, 
 import { setPending, getPending, sb, SITE, localTimelines, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
 import { Strata, MiniStrip, Months, Places, River, Spiral, Ring, CompareRows } from './views.jsx';
 import { Icon, IconBtn, TopBar, TitleBlock, ViewSwitcher, BottomNav, Menu, goBack, canGoBack } from './ui.jsx';
+import Landing from './Landing.jsx';
+import { ensureFont, FONT_APP } from './fonts.js';
 
 // ---------- tiny router ----------
 const parse = () => {
@@ -636,6 +638,19 @@ export default function App() {
     setSaved(await fetchSaved(s.user.id));
   };
 
+  const landing = route.name === 'home' && !mine.length && !saved.length;
+  useEffect(() => { if (!landing || login) ensureFont(FONT_APP); }, [landing, login]);
+  const loginSheet = login && <Login reason={login.reason} onClose={() => setLogin(null)} onDone={onLoggedIn} />;
+
+  if (landing) {
+    return (
+      <>
+        <Landing onStart={() => go('/new')} onLogin={() => needLogin('Log in to see your saved timelines.')} />
+        {loginSheet}
+      </>
+    );
+  }
+
   return (
     <div className="app">
 
@@ -652,7 +667,7 @@ export default function App() {
           onCompare={() => go(myTl ? `/compare?p=l:${myTl.lid}` : '/compare')}
         />
       )}
-      {login && <Login reason={login.reason} onClose={() => setLogin(null)} onDone={onLoggedIn} />}
+      {loginSheet}
     </div>
   );
 }
