@@ -350,3 +350,7 @@ main.start { padding-bottom: 24px; }
 .fs-body .tplayer { top: 0; }
 
 .tb-sep { width: 1px; height: 20px; background: var(--line); margin: 0 10px 0 4px; }
+
+.ov-dots { display: inline-flex; margin-right: 10px; flex: none; min-width: 40px; }
+.ov-dots i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; margin-left: -4px; }
+.ov-dots i:first-child { margin-left: 0; }

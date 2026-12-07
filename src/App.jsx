@@ -572,7 +572,7 @@ function CompareScreen({ route, mine, saved }) {
               <h3 className="label">Overlaps</h3>
               {ov.length === 0 && <p className="muted small">No shared places yet.</p>}
               {ov.map((o, i) => (
-                <div key={i} className="list-row static"><i className="sw" style={{ background: sharedColors[o.key] }} /><span className="grow"><b>{o.label}</b> · {o.who.length === shown.length && shown.length > 2 ? `all ${shown.length}` : o.who.map((w) => shown[w].label).join(' + ')}</span><span className="mono small">{Math.floor(o.from)}–{fmtYear(o.to)}</span></div>
+                <div key={i} className="list-row static"><span className="ov-dots">{o.who.map((w) => <i key={w} style={{ background: shown[w].color }} />)}</span><span className="grow"><b>{o.label}</b> · {o.who.length === shown.length && shown.length > 2 ? `all ${shown.length}` : o.who.map((w) => shown[w].label).join(' + ')}</span><span className="mono small">{Math.floor(o.from)}–{fmtYear(o.to)}</span></div>
               ))}
             </div>
           ) : (

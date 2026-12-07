@@ -97,12 +97,11 @@ export function draw(ctx, { w, h, dpr = 1, land, people, t, style = 'dots', proj
     // past places as small rings
     for (let j = 0; j < st.i; j++) { const q = proj([p.stops[j].lon, p.stops[j].lat]); ctx.beginPath(); ctx.arc(q[0], q[1], 2.4, 0, 7); ctx.fillStyle = p.color; ctx.globalAlpha = 0.35; ctx.fill(); ctx.globalAlpha = 1; }
   });
-  // live arcs + dots
-  const placed = [];
+  // live arcs first, then dots (grouped so dots in one city sit in a small ring)
+  const dots = [];
   people.forEach((p) => {
     const st = stateAt(p, t, proj); if (!st) return;
     if (st.moving) {
-      // glowing arc drawn up to k, brighter at the head
       for (let pass = 0; pass < 2; pass++) {
         ctx.save();
         const ac = p.stops[st.i - 1].color || p.color;
@@ -115,19 +114,36 @@ export function draw(ctx, { w, h, dpr = 1, land, people, t, style = 'dots', proj
         ctx.stroke(); ctx.restore();
       }
     }
-    let [x, y] = st.pos;
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-    // nudge if another dot sits on the same spot
-    const hit = placed.filter((q) => Math.hypot(q[0] - x, q[1] - y) < 9).length;
-    if (hit) { x += 11 * hit; }
-    placed.push([x, y]);
+    const [x, y] = st.pos;
+    if (Number.isFinite(x) && Number.isFinite(y)) dots.push({ x, y, color: p.color });
+  });
+  // cluster dots closer than 10px
+  const groups = [];
+  dots.forEach((d) => {
+    const g = groups.find((gr) => Math.hypot(gr.cx - d.x, gr.cy - d.y) < 10);
+    if (g) { g.items.push(d); } else groups.push({ cx: d.x, cy: d.y, items: [d] });
+  });
+  groups.forEach((g) => {
+    const n = g.items.length;
+    const r = n === 1 ? 0 : n === 2 ? 6.5 : 8;
+    g.items.forEach((d, i) => {
+      const a = -Math.PI / 2 + (i * 2 * Math.PI) / n + (n === 2 ? Math.PI / 2 : 0);
+      d.x = g.cx + r * Math.cos(a); d.y = g.cy + r * Math.sin(a);
+    });
+    // one shared halo per group, tinted by the first dot
+    const halo = 16 + 2 * n + 4 * pulse;
     ctx.save();
-    const g = ctx.createRadialGradient(x, y, 0, x, y, 22);
-    g.addColorStop(0, p.color + 'AA'); g.addColorStop(1, p.color + '00');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 18 + 4 * pulse, 0, 7); ctx.fill();
-    ctx.shadowColor = p.color; ctx.shadowBlur = 10;
-    ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 7); ctx.fill();
-    ctx.shadowBlur = 0; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    g.items.forEach((d) => {
+      const gr = ctx.createRadialGradient(d.x, d.y, 0, d.x, d.y, halo);
+      gr.addColorStop(0, d.color + (n > 1 ? '66' : 'AA')); gr.addColorStop(1, d.color + '00');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(d.x, d.y, halo, 0, 7); ctx.fill();
+    });
+    const rad = n > 2 ? 4.6 : 5.5;
+    g.items.forEach((d) => {
+      ctx.shadowColor = d.color; ctx.shadowBlur = 8;
+      ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(d.x, d.y, rad, 0, 7); ctx.fill();
+      ctx.shadowBlur = 0; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8; ctx.stroke();
+    });
     ctx.restore();
   });
   ctx.restore();

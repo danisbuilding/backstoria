@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { PALETTES, rowsOf, placeSpans, otherSpans, colorOf, textOn, ymToNum, numToYm, nowNum, endNum, fmtYm, fmtRange, yearOf, typeLabel, placeKey, fmtYear } from './lib.js';
+import { overlaps, PALETTES, rowsOf, placeSpans, otherSpans, colorOf, textOn, ymToNum, numToYm, nowNum, endNum, fmtYm, fmtRange, yearOf, typeLabel, placeKey, fmtYear } from './lib.js';
 
 export function useWidth() {
   const ref = useRef(null);
@@ -314,6 +314,10 @@ export function CompareRows({ people, mode, range, sharedColors }) {
   const [ref, w] = useWidth();
   const [t0, t1] = range;
   const pct = (n) => ((n - t0) / (t1 - t0)) * 100;
+  const byPerson = people.some((p) => p.color);
+  const ov = byPerson ? overlaps(people) : [];
+  const tint = (hex, k) => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * k)); return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`; };
+  const shared = (pi, key, a, b) => ov.some((o) => o.key === key && o.who.includes(pi) && o.from < b && o.to > a);
   return (
     <div className="cmp" ref={ref}>
       {people.map((p, i) => {
@@ -328,10 +332,11 @@ export function CompareRows({ people, mode, range, sharedColors }) {
                 let a = ymToNum(c.start) - shift, b = (c.end ? ymToNum(c.end) : nowNum()) - shift;
                 a = Math.max(a, t0); b = Math.min(b, t1);
                 if (b <= a) return null;
-                const bg = sharedColors[placeKey(c.title)] || '#E4E1DC';
+                const sh = byPerson && shared(i, placeKey(c.title), ymToNum(c.start), c.end ? ymToNum(c.end) : nowNum());
+                const bg = byPerson ? (sh ? p.color : tint(p.color, 0.72)) : sharedColors[placeKey(c.title)] || '#E4E1DC';
                 const px = ((b - a) / (t1 - t0)) * (w - 56);
                 return (
-                  <div key={c.id} className="cmp-block" style={{ left: `${pct(a)}%`, width: `calc(${pct(b) - pct(a)}% - 2px)`, background: bg, color: textOn(bg) }} title={c.title}>
+                  <div key={c.id} className="cmp-block" style={{ left: `${pct(a)}%`, width: `calc(${pct(b) - pct(a)}% - 2px)`, background: bg, color: textOn(bg), fontWeight: byPerson && !sh ? 500 : undefined }} title={c.title}>
                     {px > 50 && <span>{c.title.split(',')[0]}</span>}
                   </div>
                 );
