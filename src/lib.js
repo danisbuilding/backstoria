@@ -108,7 +108,7 @@ export function newTimeline({ name, birth, palette, mine }) {
 // Place chapters sorted, with derived end = next start
 export function placeSpans(data) {
   const ps = (data.chapters || []).filter((c) => c.type === 'place').sort(byStart);
-  return ps.map((c, i) => ({ ...c, end: ps[i + 1] ? ps[i + 1].start : null, endApprox: ps[i + 1] ? !!ps[i + 1].approx : false }));
+  return ps.map((c, i) => ({ ...c, end: ps[i + 1] ? ps[i + 1].start : data.asOf != null ? numToYm(data.asOf) : null, endApprox: ps[i + 1] ? !!ps[i + 1].approx : false }));
 }
 export function otherSpans(data, type) {
   return (data.chapters || []).filter((c) => c.type === type).sort(byStart);
@@ -129,6 +129,7 @@ export function rowsOf(data) {
 // 3) a user override (data.placeColors[key]) wins when present.
 const cache = new WeakMap();
 export function placeColorMap(data) {
+  if (data.__colorMap) return data.__colorMap;
   if (cache.has(data)) return cache.get(data);
   const spans = placeSpans(data);
   const order = [];
@@ -199,3 +200,11 @@ export function overlaps(people) {
   return out.filter((o) => o.to - o.from >= 1 / 12).sort((x, y) => x.from - y.from);
 }
 export const fmtYear = (n) => (n >= nowNum() - 1 / 24 ? 'now' : String(Math.floor(n + 1e-6)));
+
+// The timeline as it stood at fractional year t: later chapters dropped, open ones cut at t. Colours stay as in the full timeline.
+export function asOfData(data, t) {
+  if (t == null) return data;
+  const end = numToYm(t);
+  const chapters = (data.chapters || []).filter((c) => ymToNum(c.start) <= t).map((c) => (c.type === 'place' || c.type === 'moment' || endNum(c) <= t ? c : { ...c, end }));
+  return { ...data, chapters, asOf: t, __colorMap: placeColorMap(data) };
+}

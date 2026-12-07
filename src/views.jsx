@@ -297,7 +297,7 @@ export function Ring({ data }) {
         })}
         <text x={c + 16} y={c - r2 - 12} className="svg-mono">born →</text>
         <text x={c - 16} y={c - r2 - 12} textAnchor="end" className="svg-mono">← now</text>
-        <text x={c} y={c + 10} textAnchor="middle" className="svg-big">{Math.floor(t1 - t0)}</text>
+        <text x={c} y={c + 10} textAnchor="middle" className="svg-big">{Math.floor((data.asOf != null ? data.asOf : t1) - t0)}</text>
         <text x={c} y={c + 40} textAnchor="middle" className="svg-mono">years · {Math.max(0, spans.length - 1)} moves</text>
       </svg>
     </div>

@@ -319,3 +319,12 @@ main.start { padding-bottom: 24px; }
 .who-chips i { width: 10px; height: 10px; border-radius: 50%; }
 .who-chips button:not(.on) i { opacity: .35; }
 .cmp-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
+
+/* ---------- time player (all views) ---------- */
+.tplayer { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; }
+.tp-btn { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 0; background: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.tp-track { position: relative; flex: 1; height: 6px; border-radius: 3px; background: var(--soft); }
+.tp-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: rgba(31,42,36,.28); }
+.tp-head { position: absolute; top: -6px; width: 3px; height: 18px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); pointer-events: none; }
+.tp-track input[type=range] { position: absolute; inset: -14px 0; width: 100%; height: calc(100% + 28px); margin: 0; opacity: 0; cursor: ew-resize; }
+.tp-year { flex: none; min-width: 44px; text-align: right; font-size: 13px; }
