@@ -191,7 +191,6 @@ const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia &
 
 // ---------- page ----------
 export default function Landing({ onStart, onLogin }) {
-  const [play, setPlay] = useState(true);
   const [v, setV] = useState(0);
   const [auto, setAuto] = useState(true);   // stops for good once someone picks a tab
   const [held, setHeld] = useState(false);  // paused while a finger or pointer is on the views
@@ -218,8 +217,6 @@ export default function Landing({ onStart, onLogin }) {
   const pick = (i) => { setV(i); setAuto(false); };
   const hold = () => setHeld(true);
   const release = () => { setHeld(false); setCycle((c) => c + 1); };
-  const replay = () => { setPlay(false); setTimeout(() => setPlay(true), 40); };
-  const replayCmp = () => { setCmp(false); setTimeout(() => setCmp(true), 700); };
   const rotating = auto && !reduce;
 
   return (
@@ -229,7 +226,7 @@ export default function Landing({ onStart, onLogin }) {
         <button className="lp-login" onClick={onLogin}>Log in</button>
       </header>
 
-      <section className={`lp-hero lp-wrap ${play ? 'play' : ''}`}>
+      <section className="lp-hero lp-wrap play">
         <div className="lp-hero-text">
           <h1 className="lp-fx">Your life,<br />in layers.</h1>
           <p className="lp-fx lp-sub" style={{ animationDelay: '.12s' }}>Easily share and compare everywhere you’ve lived and loved.</p>
@@ -244,7 +241,6 @@ export default function Landing({ onStart, onLogin }) {
             <div><b>Brooklyn</b><span>2012–2017</span></div>
             <p>Learned to cook. Adopted a dog. Started a very bad band.</p>
           </div>
-          <div className="lp-replay-row"><button className="lp-replay" onClick={replay}>↺ Replay</button></div>
         </div>
         <div className="lp-cta-mob">
           <button className="lp-btn" onClick={onStart}>Start mine →</button>
@@ -299,7 +295,6 @@ export default function Landing({ onStart, onLogin }) {
               <div className="lp-chip"><span><b>New York</b> · both there</span><span className="m">2016–17</span></div>
               <div className="lp-chip"><span><b>São Paulo</b> · both there</span><span className="m">2019–20</span></div>
             </div>
-            <button className="lp-replay dark" onClick={replayCmp}>↺ Replay</button>
           </div>
         </div>
       </section>
