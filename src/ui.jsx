@@ -13,6 +13,7 @@ const PATHS = {
   places: (c) => <><rect x="3" y="5" width="11" height="3.2" rx="1.2" fill={c} /><rect x="8" y="10.4" width="13" height="3.2" rx="1.2" fill={c} opacity=".6" /><rect x="5" y="15.8" width="7" height="3.2" rx="1.2" fill={c} opacity=".35" /></>,
   river: (c) => <path d="M12 3c-6 3 6 6 0 9s6 6 0 9" fill="none" stroke={c} strokeWidth="2.6" strokeLinecap="round" />,
   spiral: (c) => <path d="M12 12m0-1.5a1.5 1.5 0 1 1-1.5 1.5a3.5 3.5 0 0 1 3.5-3.5a5 5 0 0 1 5 5a7 7 0 0 1-7 7a8 8 0 0 1-8-8" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" />,
+  map: (c) => <g fill="none" stroke={c} strokeWidth="1.8"><circle cx="12" cy="12" r="8" /><ellipse cx="12" cy="12" rx="3.6" ry="8" /><path d="M4.5 9.5h15M4.5 14.5h15" /></g>,
   ring: (c) => <circle cx="12" cy="12" r="7" fill="none" stroke={c} strokeWidth="3.4" strokeDasharray="30 4 9 4" />,
 };
 export const Icon = ({ name, size = 22, color = INK, sw = 1.8 }) => (

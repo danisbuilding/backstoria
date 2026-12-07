@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback, Suspense, lazy } from 'react';
+const MapView = lazy(() => import('./MapView.jsx'));
 import { PALETTES, PALETTE_KEYS, typeLabel, newTimeline, normalizeShare, placeSpans, uid, fmtYm, fmtRange, byStart, nextStart, yearNum, ymToNum, nowNum, placeKey, overlaps, fmtYear } from './lib.js';
 import { ChapterSheet, ChapterFields, DateField, MiniPreview, TypeTiles, TypeIcon, TILES, newDraft, draftError, chapterFrom, applyDraft } from './inputs.jsx';
 import { setPending, getPending, sb, SITE, localTimelines, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
@@ -275,7 +276,10 @@ const Toggle = ({ label, on, onChange }) => (
 );
 
 // ---------- timeline screen ----------
-const VIEWS = [['strata', 'Strata'], ['months', 'Months'], ['places', 'Places'], ['river', 'River'], ['spiral', 'Spiral'], ['ring', 'Ring']];
+const VIEWS = [['strata', 'Strata'], ['months', 'Months'], ['places', 'Places'], ['river', 'River'], ['spiral', 'Spiral'], ['ring', 'Ring'], ['map', 'Map']];
+const MAP_COLORS = ['#B9502F', '#4F6B7A', '#E3B458', '#7E9C8E', '#8C5A3C', '#22303A'];
+const mapColor = (data) => (PALETTES[data.palette || 'earth'] || PALETTES.earth).c[0];
+const MapLoading = () => <p className="muted small">Loading map…</p>;
 
 function TimelineScreen({ data, editable, view, setView, onChange, header, footer }) {
   const [sel, setSel] = useState(null);
@@ -310,6 +314,7 @@ function TimelineScreen({ data, editable, view, setView, onChange, header, foote
         {view === 'river' && <River data={data} onSelect={open} />}
         {view === 'spiral' && <Spiral data={data} />}
         {view === 'ring' && <Ring data={data} />}
+        {view === 'map' && <Suspense fallback={<MapLoading />}><MapView people={[{ label: data.name, color: mapColor(data), data }]} editable={editable} onGeo={editable && onChange ? (g) => onChange({ ...data, geo: { ...(data.geo || {}), ...g } }) : undefined} /></Suspense>}
       </section>
       {!editable && selCh && (
         <div className="note-card"><div className="note-head"><b>{selCh.title}</b><span className="mono small">{fmtRange(selCh)}</span></div>{selCh.note && <p>{selCh.note}</p>}</div>
@@ -454,6 +459,7 @@ function SharedScreen({ route, user, mine, saved, onNeedLogin, refreshSaved }) {
 function CompareScreen({ route, mine, saved }) {
   const [people, setPeople] = useState(null);
   const [mode, setMode] = useState('real');
+  const [cview, setCview] = useState('rows');
   const [range, setRange] = useState(null);
   const [picking, setPicking] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -502,7 +508,12 @@ function CompareScreen({ route, mine, saved }) {
             <input type="range" min={full[0]} max={full[1]} step={1 / 12} value={hi} onChange={(e) => setRange([lo, Math.max(+e.target.value, lo + 1)])} aria-label="Range end" />
             <div className="range-labels mono small"><span>{mode === 'age' ? `age ${Math.floor(lo)}` : Math.floor(lo)}</span><span>{mode === 'age' ? `age ${Math.floor(hi)}` : fmtYear(hi)}</span></div>
           </div>
-          <CompareRows people={people} mode={mode} range={range} sharedColors={sharedColors} />
+          <div className="seg small-seg"><button className={cview === 'rows' ? 'on' : ''} onClick={() => setCview('rows')}>Rows</button><button className={cview === 'map' ? 'on' : ''} onClick={() => { setCview('map'); track('view_opened', 'compare_map'); }}>Map</button></div>
+          {cview === 'map' ? (
+            <Suspense fallback={<MapLoading />}><MapView people={people.map((p, i) => ({ label: p.label, data: p.data, color: MAP_COLORS[i % MAP_COLORS.length] }))} mode={mode} /></Suspense>
+          ) : (
+            <CompareRows people={people} mode={mode} range={range} sharedColors={sharedColors} />
+          )}
           {mode === 'real' ? (
             <div className="list">
               <h3 className="label">Overlaps</h3>
