@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import { PALETTES, PALETTE_KEYS, TYPES, typeLabel, newTimeline, normalizeShare, placeSpans, assignPlaceColor, placeColorMap, uid, nowYm, fmtYm, ymToNum, nowNum, placeKey, overlaps, fmtYear } from './lib.js';
+import { PALETTES, PALETTE_KEYS, typeLabel, newTimeline, normalizeShare, placeSpans, uid, fmtYm, fmtRange, byStart, nextStart, yearNum, ymToNum, nowNum, placeKey, overlaps, fmtYear } from './lib.js';
+import { ChapterSheet, ChapterFields, DateField, MiniPreview, TypeTiles, TypeIcon, TILES, newDraft, draftError, chapterFrom, applyDraft } from './inputs.jsx';
 import { setPending, getPending, sb, SITE, localTimelines, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
 import { Strata, MiniStrip, Months, Places, River, Spiral, Ring, CompareRows } from './views.jsx';
 import { Icon, IconBtn, TopBar, TitleBlock, ViewSwitcher, BottomNav, Menu, goBack, canGoBack } from './ui.jsx';
@@ -102,122 +103,106 @@ function PalettePicker({ value, onPick }) {
   );
 }
 
-// ---------- start flow ----------
+// ---------- start flow: who → born where → "And then…" loop (concept A) → look ----------
 function Start({ route, onCreated }) {
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState('who'); // who | born | then | detail | look
   const [mine, setMine] = useState(route.mine !== false);
   const [name, setName] = useState('');
   const [birth, setBirth] = useState('');
-  const [palette, setPalette] = useState('earth');
   const [place, setPlace] = useState('');
-  const finish = (e) => {
-    e && e.preventDefault();
-    const data = newTimeline({ name: name.trim(), birth, palette, mine });
-    const p = place.trim() || 'Somewhere';
-    data.placeColors = assignPlaceColor(data, p);
-    data.chapters = [{ id: uid(), type: 'place', title: p, start: birth, note: '' }];
-    const t = createLocal(data);
+  const [t, setT] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [tried, setTried] = useState(false);
+  const first = name.trim().split(' ')[0] || 'them';
+  const data = t && t.data;
+  const top = () => window.scrollTo(0, 0);
+  const goStep = (s) => { setStep(s); top(); };
+  const createTimeline = (e) => {
+    e.preventDefault();
+    const d = newTimeline({ name: name.trim(), birth, palette: 'earth', mine });
+    d.chapters = [{ id: uid(), type: 'place', title: place.trim(), start: birth, note: '' }];
+    setT(createLocal(d));
     track('timeline_started');
-    onCreated(t);
+    goStep('then');
   };
+  const pick = (type) => { setDraft(newDraft(type, nextStart(data))); setTried(false); goStep('detail'); };
+  const err = draft && draftError(draft, data);
+  const save = (then) => {
+    if (err) { setTried(true); return; }
+    const ch = chapterFrom(draft, data.birth);
+    setT(upsertLocal({ ...t, data: applyDraft(data, ch) }));
+    track('chapter_added', ch.type);
+    goStep(then);
+  };
+  const setPalette = (k) => setT(upsertLocal({ ...t, data: { ...data, palette: k } }));
+  const latest = data && [...data.chapters].filter((c) => c.type !== 'moment').sort((a, b) => ymToNum(b.start) - ymToNum(a.start))[0];
+  const n = data ? data.chapters.length + 1 : 1;
+  const back = step === 'who' ? () => goBack('/', go) : step === 'born' ? () => goStep('who') : step === 'detail' ? () => goStep('then') : step === 'look' ? () => goStep('then') : null;
+  const done = data ? <button className="link" onClick={() => onCreated(t)}>Done</button> : null;
   return (
-    <main className="narrow">
-      <TopBar back={{ label: 'Back', onClick: () => (step > 1 ? setStep(step - 1) : goBack('/', go)) }} />
-      {step === 1 && (
-        <form className="stack" onSubmit={(e) => { e.preventDefault(); setStep(2); }}>
+    <main className="narrow start">
+      <TopBar back={back ? { label: 'Back', onClick: back } : null} left={<Logo />} right={step === 'then' || step === 'look' ? done : null} />
+
+      {step === 'who' && (
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); if (name.trim() && birth) goStep('born'); }}>
           <h1>Whose backstory?</h1>
           <div className="radios">
             <button type="button" className={`radio ${mine ? 'on' : ''}`} onClick={() => setMine(true)}><i />Mine<small>Your own life</small></button>
             <button type="button" className={`radio ${!mine ? 'on' : ''}`} onClick={() => setMine(false)}><i />Someone else’s<small>Write one for a friend</small></button>
           </div>
           <label className="field"><span>{mine ? 'Your name' : 'Their name'}</span><input required value={name} onChange={(e) => setName(e.target.value)} autoFocus /></label>
-          <label className="field"><span>Born</span><input type="month" required max={nowYm()} value={birth} onChange={(e) => setBirth(e.target.value)} placeholder="YYYY-MM" /></label>
-          <button className="btn">Next</button>
+          <DateField label="Born" value={birth} onChange={setBirth} minYear={1900} showAge={false} help={!mine ? 'Month is optional' : null} />
+          <button className="btn" disabled={!name.trim() || !birth}>Next</button>
           <p className="muted small center">No account needed to start</p>
         </form>
       )}
-      {step === 2 && (
-        <div className="stack">
-          <h1>Pick a palette</h1>
-          <PalettePicker value={palette} onPick={setPalette} />
-          <p className="muted small">Changeable anytime.</p>
-          <button className="btn" onClick={() => setStep(3)}>Next</button>
-        </div>
-      )}
-      {step === 3 && (
-        <form className="stack" onSubmit={finish}>
-          <div className="placeholder-strip"><span>{fmtYm(birth)}</span><span>now</span></div>
-          <h1>{mine ? 'Where were you born?' : `Where was ${name.split(' ')[0]} born?`}</h1>
-          <label className="field"><span>First place</span><input required value={place} onChange={(e) => setPlace(e.target.value)} placeholder="City, Country" autoFocus /></label>
-          <p className="muted small">City is enough, no street addresses. It fills the whole line until you add the next move.</p>
-          <button className="btn">Start</button>
+
+      {step === 'born' && (
+        <form className="stack" onSubmit={createTimeline}>
+          <span className="step-k">CHAPTER 1 · {yearNum(birth)}</span>
+          <h1 className="big-q">{mine ? 'Where were you born?' : `Where was ${first} born?`}</h1>
+          <label className="field"><span>Place</span><input required value={place} onChange={(e) => setPlace(e.target.value)} placeholder="City, Country" autoFocus enterKeyHint="next" /></label>
+          <p className="muted small">City is enough, no street addresses. It fills the line until the next move.</p>
+          <button className="btn" disabled={!place.trim()}>Next</button>
         </form>
       )}
-    </main>
-  );
-}
 
-// ---------- chapter editor ----------
-function ChapterForm({ data, chapter, onSave, onDelete, onClose }) {
-  const isNew = !chapter.id;
-  const [type, setType] = useState(chapter.type || 'place');
-  const [title, setTitle] = useState(chapter.title || '');
-  const [label, setLabel] = useState(chapter.customLabel || '');
-  const [start, setStart] = useState(chapter.start || '');
-  const [end, setEnd] = useState(chapter.end || '');
-  const [note, setNote] = useState(chapter.note || '');
-  const pal = PALETTES[data.palette].c;
-  const initKey = placeKey(chapter.title || '');
-  const hasOverride = data.colorOverrides && data.colorOverrides[initKey] != null;
-  const [color, setColor] = useState(hasOverride ? data.colorOverrides[initKey] : 'auto');
-  const autoIdx = placeColorMap(data)[placeKey(title)];
-  const placeNames = [...new Set(placeSpans(data).map((c) => c.title))];
-  const isFirstPlace = !isNew && type === 'place' && placeSpans(data)[0]?.id === chapter.id;
-  const submit = (e) => {
-    e.preventDefault();
-    const ch = { id: chapter.id || uid(), type, title: title.trim(), start, note: note.trim() };
-    if (type !== 'place') ch.end = end || null;
-    if (type === 'other') ch.customLabel = label.trim();
-    onSave(ch, type === 'place' ? color : undefined);
-  };
-  return (
-    <Sheet title={isNew ? 'New chapter' : title || 'Chapter'} onClose={onClose}>
-      <form className="stack" onSubmit={submit}>
-        <label className="field"><span>Type</span>
-          <select value={type} onChange={(e) => setType(e.target.value)} disabled={isFirstPlace}>{TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
-        </label>
-        {type === 'other' && <label className="field"><span>Label</span><input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Band, Sabbatical" /></label>}
-        <label className="field"><span>{type === 'place' ? 'Place' : type === 'job' ? 'Job' : type === 'school' ? 'School' : type === 'relationship' ? 'With' : 'Title'}</span>
-          <input required value={title} onChange={(e) => setTitle(e.target.value)} list={type === 'place' ? 'places' : undefined} placeholder={type === 'place' ? 'City, Country' : ''} autoFocus={isNew} />
-          <datalist id="places">{placeNames.map((n) => <option key={n} value={n} />)}</datalist>
-        </label>
-        {type === 'place' && <p className="muted small">City is enough, no street addresses.</p>}
-        {type === 'place' && placeNames.length > 0 && (
-          <div className="chips">{placeNames.map((n) => <button type="button" key={n} className={`chip ${title === n ? 'on' : ''}`} onClick={() => setTitle(n)}>{n.split(',')[0]}</button>)}</div>
-        )}
-        {type === 'place' && (
-          <div className="field"><span>Color{title ? ` · every ${title.split(',')[0]} block` : ''}</span>
-            <div className="swatches">
-              <button type="button" className={`sw-auto ${color === 'auto' ? 'on' : ''}`} onClick={() => setColor('auto')} aria-pressed={color === 'auto'}>
-                <i style={{ background: autoIdx != null ? pal[autoIdx] : pal[0] }} />Auto
-              </button>
-              {pal.map((c, i) => <button type="button" key={i} className={`swatch ${color === i ? 'on' : ''}`} style={{ background: c }} onClick={() => setColor(i)} aria-label={`Color ${i + 1}`} aria-pressed={color === i} />)}
-            </div>
+      {step === 'then' && data && (
+        <div className="stack">
+          <MiniPreview data={data} />
+          <span className="step-k">CHAPTER {n}</span>
+          <h1 className="big-q">And then…</h1>
+          <p className="lead-q">After {latest ? latest.title.split(',')[0] : 'that'}, what changed?</p>
+          <TypeTiles big value={null} onPick={pick} />
+          <button className="btn ghost" onClick={() => goStep('look')}>That’s all for now</button>
+          <p className="muted small center">Add more anytime from your timeline.</p>
+        </div>
+      )}
+
+      {step === 'detail' && draft && (
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); save('then'); }} onKeyDown={(e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); }}>
+          <MiniPreview data={data} draft={draft} />
+          <div className="type-row">
+            <span className="chip-type"><TypeIcon type={draft.type} size={20} />{TILES.find((x) => x.id === draft.type).big}</span>
+            <button type="button" className="link" onClick={() => goStep('then')}>Change</button>
           </div>
-        )}
-        <div className="two">
-          <label className="field"><span>From</span><input type="month" required value={start} min={data.birth} max={nowYm()} onChange={(e) => setStart(e.target.value)} disabled={isFirstPlace} /></label>
-          {type === 'place'
-            ? <label className="field"><span>To</span><input value="next move" disabled /></label>
-            : <label className="field"><span>To</span><input type="month" value={end || ''} min={start} max={nowYm()} onChange={(e) => setEnd(e.target.value)} placeholder="now" /></label>}
+          <ChapterFields data={data} draft={draft} set={(p) => setDraft((d) => ({ ...d, ...p }))} autoFocus />
+          {tried && err && <p className="error">{err}</p>}
+          <button className="btn">Save · and then…</button>
+          <button type="button" className="btn ghost" onClick={() => save('look')}>Save and finish</button>
+        </form>
+      )}
+
+      {step === 'look' && data && (
+        <div className="stack">
+          <h1>Pick a look</h1>
+          <MiniPreview data={data} />
+          <PalettePicker value={data.palette} onPick={setPalette} />
+          <p className="muted small">Change it anytime from the ⋯ menu.</p>
+          <button className="btn" onClick={() => onCreated(t)}>See {mine ? 'your' : `${first}’s`} timeline</button>
         </div>
-        <label className="field"><span>Note</span><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-        <div className="row-btns">
-          {!isNew && !isFirstPlace && <button type="button" className="btn ghost" onClick={() => onDelete(chapter.id)}>Delete</button>}
-          <button className="btn">{isNew ? 'Add chapter' : 'Done'}</button>
-        </div>
-      </form>
-    </Sheet>
+      )}
+    </main>
   );
 }
 
@@ -277,7 +262,7 @@ function ShareSheet({ t, user, onUpdate, onClose, onLogin, view }) {
         <div className="toggles">
           <Toggle label="Link on" on={t.isShared !== false} onChange={(v) => onUpdate({ ...t, isShared: v })} />
           <Toggle label="Show notes" on={share.showNotes !== false} onChange={(v) => setShare({ showNotes: v })} />
-          {['job', 'school', 'relationship', 'other'].map((ty) => <Toggle key={ty} label={`Show ${typeLabel(ty).toLowerCase()}`} on={!share.hiddenTypes.includes(ty)} onChange={() => toggleType(ty)} />)}
+          {[['job', 'jobs'], ['school', 'schools'], ['relationship', 'relationships'], ['moment', 'moments'], ['other', 'other chapters']].map(([ty, lbl]) => <Toggle key={ty} label={`Show ${lbl}`} on={!share.hiddenTypes.includes(ty)} onChange={() => toggleType(ty)} />)}
         </div>
         <p className="muted small">Shared links show birth year only. Schools and relationships are off unless you turn them on.</p>
         <p className="muted small">Saved by {count} {count === 1 ? 'person' : 'people'}</p>
@@ -298,7 +283,7 @@ function TimelineScreen({ data, editable, view, setView, onChange, header, foote
   const chapters = data.chapters || [];
   const selCh = chapters.find((c) => c.id === sel) || placeSpans(data).find((c) => c.id === sel);
   const spanOf = (id) => placeSpans(data).find((c) => c.id === id) || chapters.find((c) => c.id === id);
-  const saveCh = (ch, color) => {
+  const saveCh = (ch, color, keepOpen) => {
     let next = { ...data };
     if (ch.type === 'place' && color !== undefined) {
       const ov = { ...(data.colorOverrides || {}) };
@@ -309,7 +294,7 @@ function TimelineScreen({ data, editable, view, setView, onChange, header, foote
     const exists = chapters.some((c) => c.id === ch.id);
     next.chapters = exists ? chapters.map((c) => (c.id === ch.id ? ch : c)) : [...chapters, ch];
     if (!exists) track('chapter_added', ch.type);
-    onChange(next); setEditing(null); setSel(ch.id);
+    onChange(next); if (!keepOpen) setEditing(null); setSel(ch.id);
   };
   const delCh = (id) => { onChange({ ...data, chapters: chapters.filter((c) => c.id !== id) }); setEditing(null); setSel(null); };
   const move = (id, ym) => onChange({ ...data, chapters: chapters.map((c) => (c.id === id ? { ...c, start: ym } : c)) });
@@ -327,23 +312,23 @@ function TimelineScreen({ data, editable, view, setView, onChange, header, foote
         {view === 'ring' && <Ring data={data} />}
       </section>
       {!editable && selCh && (
-        <div className="note-card"><div className="note-head"><b>{selCh.title}</b><span className="mono small">{fmtYm(selCh.start)} – {fmtYm(selCh.end)}</span></div>{selCh.note && <p>{selCh.note}</p>}</div>
+        <div className="note-card"><div className="note-head"><b>{selCh.title}</b><span className="mono small">{fmtRange(selCh)}</span></div>{selCh.note && <p>{selCh.note}</p>}</div>
       )}
       {editable && view === 'strata' && (
-        <div className="list">
-          {[...chapters].sort((a, b) => b.start.localeCompare(a.start)).map((c) => {
+        <div className="list editable">
+          {[...chapters].sort(byStart).map((c) => {
             const s = spanOf(c.id);
             return (
               <button key={c.id} className="list-row" onClick={() => setEditing(s)}>
-                <span className="tag">{typeLabel(c.type)}</span><span className="grow">{c.title}</span><span className="mono small">{fmtYm(s.start)} – {fmtYm(s.end)}</span>
+                <TypeIcon type={c.type} size={20} /><span className="grow">{c.title}</span><span className="mono small">{fmtRange(s)}</span>
               </button>
             );
           })}
         </div>
       )}
       {footer}
-      {editable && <button className="fab" aria-label="Add chapter" onClick={() => setEditing({ type: 'place', start: nowYm() })}>+</button>}
-      {editing && <ChapterForm data={data} chapter={editing} onSave={saveCh} onDelete={delCh} onClose={() => setEditing(null)} />}
+      {editable && <button className="fab" aria-label="Add chapter" onClick={() => setEditing({ type: 'place', start: nextStart(data) })}>+</button>}
+      {editing && <ChapterSheet data={data} chapter={editing} onSave={saveCh} onDelete={delCh} onClose={() => setEditing(null)} />}
     </>
   );
 }
@@ -418,8 +403,8 @@ function DetailsSheet({ data, onSave, onClose }) {
         onSave({ ...data, name: name.trim(), birth, chapters });
       }}>
         <label className="field"><span>Name</span><input required value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label className="field"><span>Born</span><input type="month" required value={birth} onChange={(e) => setBirth(e.target.value)} /></label>
-        <button className="btn">Done</button>
+        <DateField label="Born" value={birth} onChange={setBirth} minYear={1900} showAge={false} help="Month is optional" />
+        <button className="btn" disabled={!name.trim() || !birth}>Done</button>
       </form>
     </Sheet>
   );

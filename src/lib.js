@@ -24,6 +24,7 @@ export const TYPES = [
   { id: 'job', label: 'Job' },
   { id: 'school', label: 'School' },
   { id: 'relationship', label: 'Relationship' },
+  { id: 'moment', label: 'Moment' },
   { id: 'other', label: 'Other' },
 ];
 export const typeLabel = (id) => (TYPES.find((t) => t.id === id) || {}).label || id;
@@ -44,11 +45,30 @@ export const nowYm = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 };
 export const nowNum = () => ymToNum(nowYm()) + 1 / 12;
-export const fmtYm = (ym) => {
+export const fmtYm = (ym, approx) => {
   if (!ym) return 'now';
   const [y, m] = ym.split('-').map(Number);
-  return m ? `${MON[m - 1]} ${y}` : String(y); // shared links carry birth as a year only
+  // dates can be a year only ("1979") or year-month ("1979-02"); shared links carry birth as a year only
+  return (approx ? '~' : '') + (m ? `${MON[m - 1]} ${y}` : String(y));
 };
+export const MONTHS = MON;
+export const fmtRange = (c) => (c.type === 'moment' ? fmtYm(c.start, c.approx) : `${fmtYm(c.start, c.approx)} – ${c.end ? fmtYm(c.end, c.endApprox) : 'now'}`);
+export const yearNum = (ym) => (ym ? Number(ym.slice(0, 4)) : null);
+export const nowYear = () => new Date().getFullYear();
+export const byStart = (a, b) => ymToNum(a.start) - ymToNum(b.start);
+// End of a span as a number. A year-only end on a job/school/etc. means "through that year".
+export const endNum = (c) => (!c.end ? nowNum() : c.type !== 'place' && c.end.length === 4 ? Math.min(nowNum(), ymToNum(c.end) + 11 / 12) : ymToNum(c.end));
+// Best guess for where the next chapter starts: the latest date already on the timeline.
+export function nextStart(data) {
+  const cs = data.chapters || [];
+  let best = yearNum(data.birth), placeAtBest = false;
+  cs.forEach((c) => {
+    const y = yearNum(c.end || c.start);
+    if (y > best) { best = y; placeAtBest = false; }
+    if (y === best && c.type === 'place' && !c.end) placeAtBest = true;
+  });
+  return String(Math.min(nowYear(), best + (placeAtBest ? 1 : 0)));
+}
 export const yearOf = (ym) => (ym ? ym.slice(0, 4) : 'now');
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -81,16 +101,17 @@ export function lum(hex) {
 export const textOn = (hex) => (lum(hex) < 0.22 ? '#FFFFFF' : '#161616');
 
 export function newTimeline({ name, birth, palette, mine }) {
-  return { v: 1, name, birth, palette: palette || 'earth', mine: !!mine, placeColors: {}, chapters: [], share: { showNotes: true, hiddenTypes: [...DEFAULT_HIDDEN], v: 2 } };
+  // new timelines also keep moments (weddings, losses) off share links until the owner turns them on
+  return { v: 1, name, birth, palette: palette || 'earth', mine: !!mine, placeColors: {}, chapters: [], share: { showNotes: true, hiddenTypes: [...DEFAULT_HIDDEN, 'moment'], v: 2 } };
 }
 
 // Place chapters sorted, with derived end = next start
 export function placeSpans(data) {
-  const ps = (data.chapters || []).filter((c) => c.type === 'place').sort((a, b) => a.start.localeCompare(b.start));
-  return ps.map((c, i) => ({ ...c, end: ps[i + 1] ? ps[i + 1].start : null }));
+  const ps = (data.chapters || []).filter((c) => c.type === 'place').sort(byStart);
+  return ps.map((c, i) => ({ ...c, end: ps[i + 1] ? ps[i + 1].start : null, endApprox: ps[i + 1] ? !!ps[i + 1].approx : false }));
 }
 export function otherSpans(data, type) {
-  return (data.chapters || []).filter((c) => c.type === type).sort((a, b) => a.start.localeCompare(b.start));
+  return (data.chapters || []).filter((c) => c.type === type).sort(byStart);
 }
 export function rowsOf(data) {
   const rows = [{ type: 'place', items: placeSpans(data) }];

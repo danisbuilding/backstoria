@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { PALETTES, rowsOf, placeSpans, colorOf, textOn, ymToNum, numToYm, nowNum, fmtYm, yearOf, typeLabel, placeKey, fmtYear } from './lib.js';
+import { PALETTES, rowsOf, placeSpans, otherSpans, colorOf, textOn, ymToNum, numToYm, nowNum, endNum, fmtYm, fmtRange, yearOf, typeLabel, placeKey, fmtYear } from './lib.js';
 
 export function useWidth() {
   const ref = useRef(null);
@@ -55,21 +55,30 @@ export function Strata({ data, editable, selected, onSelect, onMove }) {
   };
   const onUp = () => (drag.current = null);
 
+  const moments = otherSpans(data, 'moment');
   return (
     <div className="strata" ref={ref}>
+      {moments.length > 0 && (
+        <div className="moments">
+          {moments.map((m) => (
+            <button key={m.id} className={`pin ${selected === m.id ? 'sel' : ''}`} style={{ left: `${pct(ymToNum(m.start))}%` }}
+              onClick={() => onSelect && onSelect(m.id)} aria-label={`${m.title}, ${fmtRange(m)}`} title={`${m.title} · ${fmtRange(m)}`}><i /></button>
+          ))}
+        </div>
+      )}
       {rows.map((row) => (
         <div key={row.type} className="strata-row-wrap">
           {row.type !== 'place' && <div className="row-label">{typeLabel(row.type)}</div>}
           <div className={`strata-row ${row.type === 'place' ? 'tall' : 'thin'}`}>
             {row.items.map((ch, i) => {
-              const a = ymToNum(ch.start), b = ch.end ? ymToNum(ch.end) : nowNum();
+              const a = ymToNum(ch.start), b = row.type === 'place' ? (ch.end ? ymToNum(ch.end) : nowNum()) : endNum(ch);
               const bg = colorOf(data, ch, i);
               const px = ((b - a) / (t1 - t0)) * w;
               const isSel = selected === ch.id;
               const title = ch.type === 'other' && ch.customLabel ? `${ch.title}` : ch.title;
               return (
                 <button key={ch.id} className={`block ${isSel ? 'sel' : ''}`} style={{ left: `${pct(a)}%`, width: `calc(${pct(b) - pct(a)}% - 4px)`, background: bg, color: textOn(bg) }}
-                  onClick={() => onSelect && onSelect(ch.id)} aria-label={`${title}, ${fmtYm(ch.start)} to ${fmtYm(ch.end)}`}>
+                  onClick={() => onSelect && onSelect(ch.id)} aria-label={`${title}, ${fmtRange(ch)}`}>
                   {px > 54 && (
                     <span className="block-in">
                       <b>{title}</b>
