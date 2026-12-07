@@ -1,0 +1,136 @@
+// Palettes: [accent1, accent2, dark, light]
+export const PALETTES = {
+  earth: { name: 'Earth', c: ['#B9502F', '#7E9C8E', '#22303A', '#E3B458'] },
+  graphite: { name: 'Graphite + orange', c: ['#FF5A1F', '#9A9A9A', '#111111', '#D6D6D6'] },
+  forest: { name: 'Forest', c: ['#3F6B4E', '#A3B18A', '#1F2A24', '#DDA15E'] },
+  harbor: { name: 'Harbor', c: ['#34507A', '#D4A24C', '#1C2433', '#C9CED6'] },
+  desert: { name: 'Desert', c: ['#D08C60', '#9B4F35', '#3A2E26', '#E8D5B5'] },
+  plum: { name: 'Plum & sage', c: ['#6E4A5E', '#93A392', '#262626', '#D8CFC4'] },
+  lilac: { name: 'Lilac haze', c: ['#9B7EDE', '#F4A6C8', '#2E2640', '#E8E0F7'] },
+  cherry: { name: 'Cherry soda', c: ['#E23E6B', '#FF9EBB', '#2B1420', '#FFD6E0'] },
+  mermaid: { name: 'Mermaid', c: ['#6FD3C8', '#C59BE8', '#1F2B3A', '#F7D6E6'] },
+  berry: { name: 'Berry smoothie', c: ['#A23B72', '#E58FB4', '#2A1530', '#F6D3E3'] },
+  dustyrose: { name: 'Dusty rose', c: ['#C97B84', '#7D8BA6', '#3A2A2E', '#F2E6E3'] },
+  cottoncandy: { name: 'Cotton candy', c: ['#7FB3FF', '#FF8FB1', '#222233', '#FFE38A'] },
+  champagne: { name: 'Champagne', c: ['#B89B72', '#8A8178', '#2B2622', '#EDE4D8'] },
+  velvet: { name: 'Midnight velvet', c: ['#2C3A63', '#9C8AA5', '#12141F', '#DCD6E2'] },
+  oxblood: { name: 'Oxblood', c: ['#6B2430', '#B79A86', '#1F1416', '#E9E1D7'] },
+  grayscale: { name: 'Grayscale', c: ['#4A4A4A', '#8C8C8C', '#111111', '#D0D0D0'] },
+};
+export const PALETTE_KEYS = Object.keys(PALETTES);
+
+export const TYPES = [
+  { id: 'place', label: 'Place' },
+  { id: 'job', label: 'Job' },
+  { id: 'school', label: 'School' },
+  { id: 'relationship', label: 'Relationship' },
+  { id: 'other', label: 'Other' },
+];
+export const typeLabel = (id) => (TYPES.find((t) => t.id === id) || {}).label || id;
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const ymToNum = (ym) => {
+  if (!ym) return nowNum();
+  const [y, m] = ym.split('-').map(Number);
+  return y + ((m || 1) - 1) / 12;
+};
+export const numToYm = (n) => {
+  const y = Math.floor(n + 1e-6);
+  const m = Math.min(12, Math.max(1, Math.round((n - y) * 12) + 1));
+  return `${y}-${String(m).padStart(2, '0')}`;
+};
+export const nowYm = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+export const nowNum = () => ymToNum(nowYm()) + 1 / 12;
+export const fmtYm = (ym) => {
+  if (!ym) return 'now';
+  const [y, m] = ym.split('-').map(Number);
+  return `${MON[(m || 1) - 1]} ${y}`;
+};
+export const yearOf = (ym) => (ym ? ym.slice(0, 4) : 'now');
+
+export const uid = () => Math.random().toString(36).slice(2, 10);
+export const placeKey = (name) => (name || '').split(',')[0].trim().toLowerCase();
+export const slugify = (name) =>
+  ((name || 'backstory').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'backstory') +
+  '-' + Math.random().toString(36).slice(2, 6);
+
+export function lum(hex) {
+  const h = hex.replace('#', '');
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+export const textOn = (hex) => (lum(hex) < 0.22 ? '#FFFFFF' : '#161616');
+
+export function newTimeline({ name, birth, palette, mine }) {
+  return { v: 1, name, birth, palette: palette || 'earth', mine: !!mine, placeColors: {}, chapters: [], share: { showNotes: true, hiddenTypes: [] } };
+}
+
+// Place chapters sorted, with derived end = next start
+export function placeSpans(data) {
+  const ps = (data.chapters || []).filter((c) => c.type === 'place').sort((a, b) => a.start.localeCompare(b.start));
+  return ps.map((c, i) => ({ ...c, end: ps[i + 1] ? ps[i + 1].start : null }));
+}
+export function otherSpans(data, type) {
+  return (data.chapters || []).filter((c) => c.type === type).sort((a, b) => a.start.localeCompare(b.start));
+}
+export function rowsOf(data) {
+  const rows = [{ type: 'place', items: placeSpans(data) }];
+  for (const t of ['school', 'job', 'relationship', 'other']) {
+    const items = otherSpans(data, t);
+    if (items.length) rows.push({ type: t, items });
+  }
+  return rows;
+}
+
+export function colorOf(data, ch, idxInRow = 0) {
+  const pal = (PALETTES[data.palette] || PALETTES.earth).c;
+  if (ch.type === 'place') {
+    const k = placeKey(ch.title);
+    const i = data.placeColors && data.placeColors[k] != null ? data.placeColors[k] : 0;
+    return pal[i % 4];
+  }
+  return pal[(idxInRow + (ch.type === 'job' ? 0 : ch.type === 'school' ? 1 : 2)) % 4];
+}
+
+export function assignPlaceColor(data, title) {
+  const k = placeKey(title);
+  const pc = { ...(data.placeColors || {}) };
+  if (pc[k] == null) {
+    const used = Object.keys(pc).length;
+    pc[k] = used % 4;
+  }
+  return pc;
+}
+
+export const startNum = (data) => ymToNum(data.birth);
+
+// Overlaps across people: [{place, who:[names], from, to}]
+export function overlaps(people) {
+  const segs = [];
+  people.forEach((p, pi) => {
+    placeSpans(p.data).forEach((c) => segs.push({ pi, key: placeKey(c.title), label: c.title.split(',')[0].trim(), a: ymToNum(c.start), b: c.end ? ymToNum(c.end) : nowNum() }));
+  });
+  const byKey = {};
+  segs.forEach((s) => (byKey[s.key] = byKey[s.key] || []).push(s));
+  const out = [];
+  Object.values(byKey).forEach((list) => {
+    if (new Set(list.map((s) => s.pi)).size < 2) return;
+    const pts = [...new Set(list.flatMap((s) => [s.a, s.b]))].sort((x, y) => x - y);
+    let cur = null;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1], mid = (a + b) / 2;
+      const who = [...new Set(list.filter((s) => s.a <= mid && s.b > mid).map((s) => s.pi))].sort();
+      const sig = who.join(',');
+      if (who.length >= 2) {
+        if (cur && cur.sig === sig && Math.abs(cur.to - a) < 1e-6) cur.to = b;
+        else { cur && out.push(cur); cur = { sig, label: list[0].label, key: list[0].key, who, from: a, to: b }; }
+      } else if (cur) { out.push(cur); cur = null; }
+    }
+    if (cur) out.push(cur);
+  });
+  return out.filter((o) => o.to - o.from >= 1 / 12).sort((x, y) => x.from - y.from);
+}
+export const fmtYear = (n) => (n >= nowNum() - 1 / 24 ? 'now' : String(Math.floor(n + 1e-6)));

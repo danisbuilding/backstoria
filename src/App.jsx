@@ -1,0 +1,570 @@
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import { PALETTES, PALETTE_KEYS, TYPES, typeLabel, newTimeline, placeSpans, assignPlaceColor, uid, nowYm, fmtYm, ymToNum, nowNum, placeKey, overlaps, fmtYear } from './lib.js';
+import { sb, SITE, localTimelines, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
+import { Strata, MiniStrip, Months, Places, River, Spiral, Ring, CompareRows } from './views.jsx';
+
+// ---------- tiny router ----------
+const parse = () => {
+  const p = window.location.pathname.replace(/\/+$/, '') || '/';
+  const q = new URLSearchParams(window.location.search);
+  let m;
+  if ((m = p.match(/^\/s\/([a-z0-9-]+)$/))) return { name: 'shared', slug: m[1] };
+  if ((m = p.match(/^\/t\/([a-z0-9]+)$/))) return { name: 'edit', lid: m[1], view: q.get('v') || 'strata' };
+  if (p === '/compare') return { name: 'compare', ids: (q.get('p') || '').split(',').filter(Boolean) };
+  if (p === '/new') return { name: 'new', mine: q.get('mine') !== '0', then: q.get('then') };
+  return { name: 'home' };
+};
+export const go = (path) => { window.history.pushState({}, '', path); window.dispatchEvent(new PopStateEvent('popstate')); window.scrollTo(0, 0); };
+
+const Logo = () => (
+  <a href="/" className="logo" onClick={(e) => { e.preventDefault(); go('/'); }}>
+    <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="4" width="6" height="14" rx="1.5" fill="#B9502F" /><rect x="8" y="4" width="4" height="14" rx="1.5" fill="#7E9C8E" /><rect x="13" y="4" width="8" height="14" rx="1.5" fill="#E3B458" /></svg>
+    <span>Backstoria</span>
+  </a>
+);
+
+function Sheet({ title, onClose, children }) {
+  useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
+  return (
+    <div className="scrim" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-head"><h2>{title}</h2><button className="link" onClick={onClose}>Close</button></div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ---------- login ----------
+function Login({ onClose, onDone, reason }) {
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [step, setStep] = useState('email');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const send = async (e) => {
+    e.preventDefault(); setBusy(true); setErr('');
+    const { error } = await sendCode(email.trim());
+    setBusy(false);
+    if (error) setErr(error.message); else setStep('code');
+  };
+  const verify = async (e) => {
+    e.preventDefault(); setBusy(true); setErr('');
+    const { data, error } = await verifyCode(email.trim(), code.trim());
+    setBusy(false);
+    if (error) setErr('That code didn’t work. Try again or resend.'); else onDone && onDone(data.session);
+  };
+  return (
+    <Sheet title={step === 'email' ? 'Save' : 'Check your email'} onClose={onClose}>
+      {step === 'email' ? (
+        <form onSubmit={send} className="stack">
+          {reason && <p className="muted">{reason}</p>}
+          <label className="field"><span>Email</span><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" /></label>
+          <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send code'}</button>
+          <p className="muted small">No password. We email you a 6-digit code.</p>
+        </form>
+      ) : (
+        <form onSubmit={verify} className="stack">
+          <p className="muted">Code sent to <b>{email}</b></p>
+          <label className="field"><span>6-digit code</span><input inputMode="numeric" autoComplete="one-time-code" maxLength={10} autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} className="code-input" /></label>
+          <button className="btn" disabled={busy || code.length < 6}>{busy ? 'Checking…' : 'Save'}</button>
+          <button type="button" className="link" onClick={() => setStep('email')}>Change email · Resend</button>
+        </form>
+      )}
+      {err && <p className="error">{err}</p>}
+    </Sheet>
+  );
+}
+
+// ---------- palette picker ----------
+function PalettePicker({ value, onPick }) {
+  return (
+    <div className="pal-grid">
+      {PALETTE_KEYS.map((k) => {
+        const c = PALETTES[k].c;
+        return (
+          <button key={k} className={`pal ${value === k ? 'on' : ''}`} onClick={() => onPick(k)} aria-pressed={value === k}>
+            <span className="pal-name">{PALETTES[k].name}</span>
+            <span className="pal-bar">{[[8, 0], [4, 1], [10, 0], [5, 2], [6, 0], [8, 3]].map(([f, i], j) => <i key={j} style={{ flex: f, background: c[i] }} />)}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------- start flow ----------
+function Start({ route, onCreated }) {
+  const [step, setStep] = useState(1);
+  const [mine, setMine] = useState(route.mine !== false);
+  const [name, setName] = useState('');
+  const [birth, setBirth] = useState('');
+  const [palette, setPalette] = useState('earth');
+  const [place, setPlace] = useState('');
+  const finish = (e) => {
+    e && e.preventDefault();
+    const data = newTimeline({ name: name.trim(), birth, palette, mine });
+    const p = place.trim() || 'Somewhere';
+    data.placeColors = assignPlaceColor(data, p);
+    data.chapters = [{ id: uid(), type: 'place', title: p, start: birth, note: '' }];
+    const t = createLocal(data);
+    track('timeline_started');
+    onCreated(t);
+  };
+  return (
+    <main className="narrow">
+      {step === 1 && (
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); setStep(2); }}>
+          <h1>Whose backstory?</h1>
+          <div className="radios">
+            <button type="button" className={`radio ${mine ? 'on' : ''}`} onClick={() => setMine(true)}><i />Mine<small>Your own life</small></button>
+            <button type="button" className={`radio ${!mine ? 'on' : ''}`} onClick={() => setMine(false)}><i />Someone else’s<small>Write one for a friend</small></button>
+          </div>
+          <label className="field"><span>{mine ? 'Your name' : 'Their name'}</span><input required value={name} onChange={(e) => setName(e.target.value)} autoFocus /></label>
+          <label className="field"><span>Born</span><input type="month" required max={nowYm()} value={birth} onChange={(e) => setBirth(e.target.value)} placeholder="YYYY-MM" /></label>
+          <button className="btn">Next</button>
+          <p className="muted small center">No account needed to start</p>
+        </form>
+      )}
+      {step === 2 && (
+        <div className="stack">
+          <h1>Pick a palette</h1>
+          <PalettePicker value={palette} onPick={setPalette} />
+          <p className="muted small">Changeable anytime.</p>
+          <button className="btn" onClick={() => setStep(3)}>Next</button>
+        </div>
+      )}
+      {step === 3 && (
+        <form className="stack" onSubmit={finish}>
+          <div className="placeholder-strip"><span>{fmtYm(birth)}</span><span>now</span></div>
+          <h1>{mine ? 'Where were you born?' : `Where was ${name.split(' ')[0]} born?`}</h1>
+          <label className="field"><span>First place</span><input required value={place} onChange={(e) => setPlace(e.target.value)} placeholder="City, Country" autoFocus /></label>
+          <p className="muted small">It fills the whole line until you add the next move.</p>
+          <button className="btn">Start</button>
+        </form>
+      )}
+    </main>
+  );
+}
+
+// ---------- chapter editor ----------
+function ChapterForm({ data, chapter, onSave, onDelete, onClose }) {
+  const isNew = !chapter.id;
+  const [type, setType] = useState(chapter.type || 'place');
+  const [title, setTitle] = useState(chapter.title || '');
+  const [label, setLabel] = useState(chapter.customLabel || '');
+  const [start, setStart] = useState(chapter.start || '');
+  const [end, setEnd] = useState(chapter.end || '');
+  const [note, setNote] = useState(chapter.note || '');
+  const placeNames = [...new Set(placeSpans(data).map((c) => c.title))];
+  const isFirstPlace = !isNew && type === 'place' && placeSpans(data)[0]?.id === chapter.id;
+  const submit = (e) => {
+    e.preventDefault();
+    const ch = { id: chapter.id || uid(), type, title: title.trim(), start, note: note.trim() };
+    if (type !== 'place') ch.end = end || null;
+    if (type === 'other') ch.customLabel = label.trim();
+    onSave(ch);
+  };
+  return (
+    <Sheet title={isNew ? 'New chapter' : title || 'Chapter'} onClose={onClose}>
+      <form className="stack" onSubmit={submit}>
+        <label className="field"><span>Type</span>
+          <select value={type} onChange={(e) => setType(e.target.value)} disabled={isFirstPlace}>{TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+        </label>
+        {type === 'other' && <label className="field"><span>Label</span><input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Band, Sabbatical" /></label>}
+        <label className="field"><span>{type === 'place' ? 'Place' : type === 'job' ? 'Job' : type === 'school' ? 'School' : type === 'relationship' ? 'With' : 'Title'}</span>
+          <input required value={title} onChange={(e) => setTitle(e.target.value)} list={type === 'place' ? 'places' : undefined} placeholder={type === 'place' ? 'City, Country' : ''} autoFocus={isNew} />
+          <datalist id="places">{placeNames.map((n) => <option key={n} value={n} />)}</datalist>
+        </label>
+        {type === 'place' && placeNames.length > 0 && (
+          <div className="chips">{placeNames.map((n) => <button type="button" key={n} className={`chip ${title === n ? 'on' : ''}`} onClick={() => setTitle(n)}>{n.split(',')[0]}</button>)}</div>
+        )}
+        <div className="two">
+          <label className="field"><span>From</span><input type="month" required value={start} min={data.birth} max={nowYm()} onChange={(e) => setStart(e.target.value)} disabled={isFirstPlace} /></label>
+          {type === 'place'
+            ? <label className="field"><span>To</span><input value="next move" disabled /></label>
+            : <label className="field"><span>To</span><input type="month" value={end || ''} min={start} max={nowYm()} onChange={(e) => setEnd(e.target.value)} placeholder="now" /></label>}
+        </div>
+        <label className="field"><span>Note</span><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        <div className="row-btns">
+          {!isNew && !isFirstPlace && <button type="button" className="btn ghost" onClick={() => onDelete(chapter.id)}>Delete</button>}
+          <button className="btn">{isNew ? 'Add chapter' : 'Done'}</button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+// ---------- share sheet ----------
+function ShareSheet({ t, user, onUpdate, onClose, onLogin }) {
+  const [count, setCount] = useState(0);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { track('share_opened'); if (t.rid) saveCount(t.rid).then(setCount); }, [t.rid]);
+  if (!user || !t.rid) {
+    return (
+      <Sheet title="Share" onClose={onClose}>
+        <div className="stack"><p className="muted">Save first to get a link. Takes 20 seconds.</p><button className="btn" onClick={onLogin}>Save</button></div>
+      </Sheet>
+    );
+  }
+  const url = `${SITE}/s/${t.slug}`;
+  const share = t.data.share || { showNotes: true, hiddenTypes: [] };
+  const setShare = (s) => onUpdate({ ...t, data: { ...t.data, share: { ...share, ...s } } });
+  const toggleType = (ty) => setShare({ hiddenTypes: share.hiddenTypes.includes(ty) ? share.hiddenTypes.filter((x) => x !== ty) : [...share.hiddenTypes, ty] });
+  const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {} };
+  const send = async () => { if (navigator.share) { try { await navigator.share({ title: `${t.data.name} · Backstoria`, url }); } catch {} } else copy(); };
+  return (
+    <Sheet title="Share" onClose={onClose}>
+      <div className="stack">
+        <div className="copy-row"><input readOnly value={t.isShared === false ? 'Link off' : url} aria-label="Share link" className="mono" /><button className="btn sm" onClick={copy} disabled={t.isShared === false}>{copied ? 'Copied' : 'Copy'}</button></div>
+        <button className="btn" onClick={send} disabled={t.isShared === false}>Send…</button>
+        <div className="toggles">
+          <Toggle label="Link on" on={t.isShared !== false} onChange={(v) => onUpdate({ ...t, isShared: v })} />
+          <Toggle label="Show notes" on={share.showNotes !== false} onChange={(v) => setShare({ showNotes: v })} />
+          {['job', 'school', 'relationship', 'other'].map((ty) => <Toggle key={ty} label={`Show ${typeLabel(ty).toLowerCase()}`} on={!share.hiddenTypes.includes(ty)} onChange={() => toggleType(ty)} />)}
+        </div>
+        <p className="muted small">Saved by {count} {count === 1 ? 'person' : 'people'}</p>
+      </div>
+    </Sheet>
+  );
+}
+const Toggle = ({ label, on, onChange }) => (
+  <button className="toggle" role="switch" aria-checked={on} onClick={() => onChange(!on)}><span>{label}</span><i className={on ? 'on' : ''} /></button>
+);
+
+// ---------- timeline screen ----------
+const VIEWS = [['strata', 'Strata'], ['months', 'Months'], ['places', 'Places'], ['river', 'River'], ['spiral', 'Spiral'], ['ring', 'Ring']];
+
+function TimelineScreen({ data, editable, view, setView, onChange, header, footer }) {
+  const [sel, setSel] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const chapters = data.chapters || [];
+  const selCh = chapters.find((c) => c.id === sel) || placeSpans(data).find((c) => c.id === sel);
+  const spanOf = (id) => placeSpans(data).find((c) => c.id === id) || chapters.find((c) => c.id === id);
+  const saveCh = (ch) => {
+    let next = { ...data };
+    if (ch.type === 'place') next.placeColors = assignPlaceColor(data, ch.title);
+    const exists = chapters.some((c) => c.id === ch.id);
+    next.chapters = exists ? chapters.map((c) => (c.id === ch.id ? ch : c)) : [...chapters, ch];
+    if (!exists) track('chapter_added', ch.type);
+    onChange(next); setEditing(null); setSel(ch.id);
+  };
+  const delCh = (id) => { onChange({ ...data, chapters: chapters.filter((c) => c.id !== id) }); setEditing(null); setSel(null); };
+  const move = (id, ym) => onChange({ ...data, chapters: chapters.map((c) => (c.id === id ? { ...c, start: ym } : c)) });
+  const open = (id) => { setSel(id); if (editable) setEditing(spanOf(id)); };
+  return (
+    <>
+      {header}
+      <nav className="tabs" aria-label="Views">
+        {VIEWS.map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => { setView(k); track('view_opened', k); }}>{l}</button>)}
+      </nav>
+      <section className="view">
+        {view === 'strata' && <Strata data={data} editable={editable} selected={sel} onSelect={open} onMove={move} />}
+        {view === 'months' && <Months data={data} onSelect={open} />}
+        {view === 'places' && <Places data={data} onSelect={open} />}
+        {view === 'river' && <River data={data} onSelect={open} />}
+        {view === 'spiral' && <Spiral data={data} />}
+        {view === 'ring' && <Ring data={data} />}
+      </section>
+      {!editable && selCh && (
+        <div className="note-card"><div className="note-head"><b>{selCh.title}</b><span className="mono small">{fmtYm(selCh.start)} – {fmtYm(selCh.end)}</span></div>{selCh.note && <p>{selCh.note}</p>}</div>
+      )}
+      {editable && view === 'strata' && (
+        <div className="list">
+          {[...chapters].sort((a, b) => b.start.localeCompare(a.start)).map((c) => {
+            const s = spanOf(c.id);
+            return (
+              <button key={c.id} className="list-row" onClick={() => setEditing(s)}>
+                <span className="tag">{typeLabel(c.type)}</span><span className="grow">{c.title}</span><span className="mono small">{fmtYm(s.start)} – {fmtYm(s.end)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {footer}
+      {editable && <button className="fab" aria-label="Add chapter" onClick={() => setEditing({ type: 'place', start: nowYm() })}>+</button>}
+      {editing && <ChapterForm data={data} chapter={editing} onSave={saveCh} onDelete={delCh} onClose={() => setEditing(null)} />}
+    </>
+  );
+}
+
+function EditScreen({ route, user, onNeedLogin }) {
+  const [t, setT] = useState(() => localTimelines().find((x) => x.lid === route.lid));
+  const [view, setView] = useState(route.view || 'strata');
+  const [sheet, setSheet] = useState(null);
+  const [menu, setMenu] = useState(false);
+  useEffect(() => { setT(localTimelines().find((x) => x.lid === route.lid)); }, [route.lid, user]);
+  // debounced push
+  useEffect(() => {
+    if (!t || !user || !t.rid) return;
+    const h = setTimeout(() => pushTimeline(t, user.id).catch(console.warn), 900);
+    return () => clearTimeout(h);
+  }, [t, user]);
+  if (!t) return <main className="narrow"><p>Timeline not found.</p><button className="btn" onClick={() => go('/')}>Home</button></main>;
+  const update = (next) => setT(upsertLocal(next));
+  const onChange = (data) => update({ ...t, data });
+  const del = async () => { if (t.rid) await deleteRemote(t.rid); removeLocal(t.lid); go('/'); };
+  const header = (
+    <div className="tl-head">
+      <div><h1>{t.data.name}</h1><span className="mono small muted">b. {fmtYm(t.data.birth)}{t.data.mine ? '' : ' · written by you'}</span></div>
+      <div className="head-btns">
+        <button className="btn sm" onClick={() => setSheet('share')}>Share</button>
+        <button className="btn sm ghost" onClick={() => go(`/compare?p=l:${t.lid}`)}>Compare</button>
+        <button className="btn sm ghost" aria-label="More" onClick={() => setMenu(!menu)}>⋯</button>
+        {menu && (
+          <div className="menu" onMouseLeave={() => setMenu(false)}>
+            <button onClick={() => { setSheet('palette'); setMenu(false); }}>Palette</button>
+            <button onClick={() => { setSheet('details'); setMenu(false); }}>Name & birth</button>
+            <button onClick={() => { setSheet('delete'); setMenu(false); }}>Delete</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+  const footer = !user && (
+    <div className="banner"><span>Not saved yet</span><button className="link" onClick={() => onNeedLogin('Save to keep it, share it, and open it on other devices.')}>Save</button></div>
+  );
+  return (
+    <main>
+      <TimelineScreen data={t.data} editable view={view} setView={setView} onChange={onChange} header={header} footer={footer} />
+      {sheet === 'share' && <ShareSheet t={t} user={user} onUpdate={update} onClose={() => setSheet(null)} onLogin={() => { setSheet(null); onNeedLogin('Save to get your link.'); }} />}
+      {sheet === 'palette' && <Sheet title="Palette" onClose={() => setSheet(null)}><PalettePicker value={t.data.palette} onPick={(k) => { onChange({ ...t.data, palette: k }); track('palette_changed', k); }} /></Sheet>}
+      {sheet === 'details' && <DetailsSheet data={t.data} onSave={(d) => { onChange(d); setSheet(null); }} onClose={() => setSheet(null)} />}
+      {sheet === 'delete' && <Sheet title="Delete timeline?" onClose={() => setSheet(null)}><div className="stack"><p className="muted">This removes {t.data.name}’s timeline{t.rid ? ' and its share link' : ''}. It can’t be undone.</p><button className="btn danger" onClick={del}>Delete</button></div></Sheet>}
+    </main>
+  );
+}
+
+function DetailsSheet({ data, onSave, onClose }) {
+  const [name, setName] = useState(data.name);
+  const [birth, setBirth] = useState(data.birth);
+  return (
+    <Sheet title="Name & birth" onClose={onClose}>
+      <form className="stack" onSubmit={(e) => {
+        e.preventDefault();
+        const ps = placeSpans(data);
+        const chapters = data.chapters.map((c) => (ps[0] && c.id === ps[0].id ? { ...c, start: birth } : c));
+        onSave({ ...data, name: name.trim(), birth, chapters });
+      }}>
+        <label className="field"><span>Name</span><input required value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="field"><span>Born</span><input type="month" required value={birth} onChange={(e) => setBirth(e.target.value)} /></label>
+        <button className="btn">Done</button>
+      </form>
+    </Sheet>
+  );
+}
+
+// ---------- shared view ----------
+function SharedScreen({ route, user, mine, saved, onNeedLogin, refreshSaved }) {
+  const [item, setItem] = useState(undefined);
+  const [view, setView] = useState('strata');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { getShared(route.slug).then((d) => setItem(d || null)).catch(() => setItem(null)); }, [route.slug]);
+  if (item === undefined) return <main className="narrow"><p className="muted">Loading…</p></main>;
+  if (item === null) return <main className="narrow stack"><h1>Link not found</h1><p className="muted">It may have been turned off.</p><button className="btn" onClick={() => go('/')}>Make your own</button></main>;
+  const isMine = mine.some((t) => t.rid === item.id);
+  const isSaved = saved.some((s) => s.id === item.id);
+  const save = async () => {
+    if (!user) return onNeedLogin(`Save ${item.data.name.split(' ')[0]} to your People.`, async () => { await saveOther(item.id); await refreshSaved(); });
+    setBusy(true); try { await saveOther(item.id); await refreshSaved(); } finally { setBusy(false); }
+  };
+  const compare = () => {
+    track('compare_opened');
+    const me = mine.find((t) => t.data.mine) || mine[0];
+    if (!me) return go(`/new?then=${encodeURIComponent('/compare?p=s:' + route.slug)}`);
+    go(`/compare?p=l:${me.lid},s:${route.slug}`);
+  };
+  const header = (
+    <div className="tl-head">
+      <div><h1>{item.data.name}</h1><span className="mono small muted">b. {fmtYm(item.data.birth)} · {isMine ? 'yours' : 'shared with you'}</span></div>
+    </div>
+  );
+  const footer = !isMine && (
+    <div className="cta">
+      <button className="btn" onClick={compare}>Compare with mine</button>
+      <button className="btn ghost" onClick={save} disabled={isSaved || busy}>{isSaved ? 'Saved' : `Save ${item.data.name.split(' ')[0]}`}</button>
+    </div>
+  );
+  return <main><TimelineScreen data={item.data} editable={false} view={view} setView={setView} onChange={() => {}} header={header} footer={footer} /></main>;
+}
+
+// ---------- compare ----------
+function CompareScreen({ route, mine, saved }) {
+  const [people, setPeople] = useState(null);
+  const [mode, setMode] = useState('real');
+  const [range, setRange] = useState(null);
+  const [picking, setPicking] = useState(false);
+  useEffect(() => {
+    (async () => {
+      const out = [];
+      for (const id of route.ids) {
+        if (id.startsWith('l:')) { const t = mine.find((x) => x.lid === id.slice(2)); if (t) out.push({ id, label: t.data.mine ? 'You' : t.data.name.split(' ')[0], data: t.data }); }
+        else if (id.startsWith('s:')) {
+          const s = saved.find((x) => x.slug === id.slice(2)) || (await getShared(id.slice(2)).catch(() => null));
+          if (s) out.push({ id, label: s.data.name.split(' ')[0], data: s.data });
+        }
+      }
+      setPeople(out);
+      if (out.length < 2) setPicking(true);
+    })();
+  }, [route.ids.join(','), mine.length, saved.length]);
+  const full = useMemo(() => {
+    if (!people || !people.length) return [0, 1];
+    if (mode === 'age') return [0, Math.max(...people.map((p) => nowNum() - ymToNum(p.data.birth)))];
+    return [Math.min(...people.map((p) => ymToNum(p.data.birth))), nowNum()];
+  }, [people, mode]);
+  useEffect(() => setRange(full), [full[0], full[1]]);
+  if (!people || !range) return <main className="narrow"><p className="muted">Loading…</p></main>;
+  const ov = overlaps(people);
+  const pal = PALETTES[(people[0] && people[0].data.palette) || 'earth'].c;
+  const sharedColors = {};
+  [...new Set(ov.map((o) => o.key))].forEach((k, i) => (sharedColors[k] = [pal[0], pal[2], pal[1], pal[3]][i % 4]));
+  const [lo, hi] = range;
+  const toggleId = (id) => {
+    const ids = route.ids.includes(id) ? route.ids.filter((x) => x !== id) : [...route.ids, id];
+    go(`/compare?p=${ids.join(',')}`);
+  };
+  const candidates = [...mine.map((t) => ({ id: `l:${t.lid}`, name: t.data.mine ? `You (${t.data.name})` : t.data.name, data: t.data })), ...saved.map((s) => ({ id: `s:${s.slug}`, name: s.data.name, data: s.data }))];
+  const ageAt = 25;
+  return (
+    <main>
+      <div className="tl-head"><div><h1>Compare</h1><span className="mono small muted">{people.map((p) => p.label).join(' + ')}</span></div><div className="head-btns"><button className="btn sm ghost" onClick={() => setPicking(true)}>People</button></div></div>
+      <div className="seg"><button className={mode === 'real' ? 'on' : ''} onClick={() => setMode('real')}>Real dates</button><button className={mode === 'age' ? 'on' : ''} onClick={() => setMode('age')}>By age</button></div>
+      {people.length >= 1 && (
+        <>
+          <div className="range">
+            <input type="range" min={full[0]} max={full[1]} step={1 / 12} value={lo} onChange={(e) => setRange([Math.min(+e.target.value, hi - 1), hi])} aria-label="Range start" />
+            <input type="range" min={full[0]} max={full[1]} step={1 / 12} value={hi} onChange={(e) => setRange([lo, Math.max(+e.target.value, lo + 1)])} aria-label="Range end" />
+            <div className="range-labels mono small"><span>{mode === 'age' ? `age ${Math.floor(lo)}` : Math.floor(lo)}</span><span>{mode === 'age' ? `age ${Math.floor(hi)}` : fmtYear(hi)}</span></div>
+          </div>
+          <CompareRows people={people} mode={mode} range={range} sharedColors={sharedColors} />
+          {mode === 'real' ? (
+            <div className="list">
+              <h3 className="label">Overlaps</h3>
+              {ov.length === 0 && <p className="muted small">No shared places yet.</p>}
+              {ov.map((o, i) => (
+                <div key={i} className="list-row static"><i className="sw" style={{ background: sharedColors[o.key] }} /><span className="grow"><b>{o.label}</b> · {o.who.length === people.length && people.length > 2 ? `all ${people.length}` : o.who.map((w) => people[w].label).join(' + ')}</span><span className="mono small">{Math.floor(o.from)}–{fmtYear(o.to)}</span></div>
+              ))}
+            </div>
+          ) : (
+            <AgeCard people={people} />
+          )}
+        </>
+      )}
+      {picking && (
+        <Sheet title="Compare who?" onClose={() => setPicking(false)}>
+          <div className="stack">
+            {candidates.length === 0 && <p className="muted">Nobody saved yet. Open a friend’s link to compare.</p>}
+            {candidates.map((c) => (
+              <button key={c.id} className={`pcard ${route.ids.includes(c.id) ? 'on' : ''}`} onClick={() => toggleId(c.id)}>
+                <span className="pcard-top"><i className="check" />{c.name}</span><MiniStrip data={c.data} h={16} />
+              </button>
+            ))}
+            <button className="btn" onClick={() => setPicking(false)}>Compare {route.ids.length}</button>
+          </div>
+        </Sheet>
+      )}
+    </main>
+  );
+}
+
+function AgeCard({ people }) {
+  const max = Math.floor(Math.min(...people.map((p) => nowNum() - ymToNum(p.data.birth))));
+  const [age, setAge] = useState(Math.min(25, max));
+  return (
+    <div className="note-card">
+      <div className="note-head"><b>At {age}</b><input type="range" min={0} max={max} value={age} onChange={(e) => setAge(+e.target.value)} aria-label="Age" /></div>
+      {people.map((p, i) => {
+        const t = ymToNum(p.data.birth) + age + 0.5;
+        const c = placeSpans(p.data).find((s) => ymToNum(s.start) <= t && (s.end ? ymToNum(s.end) : nowNum()) > t);
+        return <div key={i} className="kv"><span>{p.label}</span><b>{c ? c.title.split(',')[0] : '—'} · {Math.floor(t)}</b></div>;
+      })}
+    </div>
+  );
+}
+
+// ---------- home / people ----------
+function Home({ mine, saved, user, onNeedLogin, refreshSaved }) {
+  if (!mine.length && !saved.length) {
+    return (
+      <main className="narrow hero">
+        <h1>Everyone has a backstory.</h1>
+        <p className="lead">Map where you’ve lived, studied and worked. Share one link. Compare lives side by side.</p>
+        <button className="btn" onClick={() => go('/new')}>Start mine</button>
+        <button className="btn ghost" onClick={() => go('/new?mine=0')}>Write one for a friend</button>
+        {!user && <button className="link" onClick={() => onNeedLogin('Log in to see your saved timelines.')}>Log in</button>}
+      </main>
+    );
+  }
+  const own = mine.filter((t) => t.data.mine);
+  const written = mine.filter((t) => !t.data.mine);
+  return (
+    <main className="narrow">
+      <div className="tl-head"><h1>People</h1><div className="head-btns">{(mine.length + saved.length) > 1 && <button className="btn sm ghost" onClick={() => go(`/compare?p=${[...own.map((t) => 'l:' + t.lid), ...saved.slice(0, 1).map((s) => 's:' + s.slug)].join(',')}`)}>Compare</button>}</div></div>
+      <div className="stack">
+        {own.map((t) => <PersonCard key={t.lid} name={own.length > 1 ? t.data.name : 'You'} meta={t.rid ? 'Yours · saved' : 'Yours · not saved yet'} data={t.data} onClick={() => go(`/t/${t.lid}`)} />)}
+        {!own.length && <button className="btn ghost" onClick={() => go('/new')}>+ Start yours</button>}
+        {saved.map((s) => <PersonCard key={s.id} name={s.data.name} meta={`Shared · updates live`} data={s.data} onClick={() => go(`/s/${s.slug}`)} onRemove={async () => { await unsaveOther(s.id); refreshSaved(); }} />)}
+        {written.map((t) => <PersonCard key={t.lid} name={t.data.name} meta="Written by you" data={t.data} onClick={() => go(`/t/${t.lid}`)} />)}
+        <button className="btn ghost dashed" onClick={() => go('/new?mine=0')}>+ Write one for a friend</button>
+        <p className="muted small center">To add a friend’s, open the link they send you.</p>
+      </div>
+    </main>
+  );
+}
+const PersonCard = ({ name, meta, data, onClick, onRemove }) => (
+  <div className="pcard-wrap">
+    <button className="pcard" onClick={onClick}><span className="pcard-top"><b>{name}</b><small>{meta}</small></span><MiniStrip data={data} /></button>
+    {onRemove && <button className="link small remove" onClick={onRemove}>Remove</button>}
+  </div>
+);
+
+// ---------- app ----------
+export default function App() {
+  const [route, setRoute] = useState(parse());
+  const [session, setSession] = useState(null);
+  const [mine, setMine] = useState(localTimelines());
+  const [saved, setSaved] = useState([]);
+  const [login, setLogin] = useState(null);
+  const user = session?.user || null;
+
+  useEffect(() => { const f = () => { setRoute(parse()); setMine(localTimelines()); }; window.addEventListener('popstate', f); return () => window.removeEventListener('popstate', f); }, []);
+  useEffect(() => {
+    if (!sessionStorage.getItem('bs.v')) { sessionStorage.setItem('bs.v', '1'); track('visit'); }
+    sb.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: sub } = sb.auth.onAuthStateChange((_e, s) => setSession(s));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+  const refreshSaved = useCallback(async () => setSaved(await fetchSaved(user?.id)), [user?.id]);
+  useEffect(() => {
+    (async () => { if (user) { setMine(await syncMine(user.id)); await refreshSaved(); } else setSaved([]); })();
+  }, [user?.id]);
+
+  const needLogin = (reason, after) => setLogin({ reason, after });
+  const onLoggedIn = async (s) => {
+    setSession(s);
+    const after = login && login.after;
+    setLogin(null);
+    setMine(await syncMine(s.user.id));
+    if (after) await after();
+    setSaved(await fetchSaved(s.user.id));
+  };
+
+  return (
+    <div className="app">
+      <header className="top">
+        <Logo />
+        <div className="top-right">
+          {(mine.length > 0 || saved.length > 0) && route.name !== 'home' && <button className="link" onClick={() => go('/')}>People</button>}
+          {user ? <button className="link" onClick={() => signOut()} title={user.email}>Log out</button> : <button className="link" onClick={() => needLogin()}>Log in</button>}
+        </div>
+      </header>
+      {route.name === 'home' && <Home mine={mine} saved={saved} user={user} onNeedLogin={needLogin} refreshSaved={refreshSaved} />}
+      {route.name === 'new' && <Start route={route} onCreated={(t) => { setMine(localTimelines()); go(route.then ? decodeURIComponent(route.then).replace('p=', `p=l:${t.lid},`) : `/t/${t.lid}`); }} />}
+      {route.name === 'edit' && <EditScreen key={route.lid} route={route} user={user} onNeedLogin={needLogin} />}
+      {route.name === 'shared' && <SharedScreen route={route} user={user} mine={mine} saved={saved} onNeedLogin={needLogin} refreshSaved={refreshSaved} />}
+      {route.name === 'compare' && <CompareScreen route={route} mine={mine} saved={saved} />}
+      {login && <Login reason={login.reason} onClose={() => setLogin(null)} onDone={onLoggedIn} />}
+    </div>
+  );
+}
