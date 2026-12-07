@@ -1,8 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { slugify, uid } from './lib.js';
 
-const URL = import.meta.env.VITE_SUPABASE_URL || 'https://zkfxnxqbdcvywenhutja.supabase.co';
-const KEY = import.meta.env.VITE_SUPABASE_KEY || 'sb_publishable_hhwGjJhPxHyfblPVu4mtpg_vKakSJTl';
+const URL = import.meta.env.VITE_SUPABASE_URL || 'https://ruqlfrsbkhrmgyeqiqnb.supabase.co';
+const KEY = import.meta.env.VITE_SUPABASE_KEY || 'sb_publishable_5Zh_UOMKasgVSnBTVFZTmg_9jOet0-o';
 export const sb = createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 export const SITE = 'https://backstoria.danisbuilding.cc';
 
