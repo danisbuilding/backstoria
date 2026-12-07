@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { PALETTES, PALETTE_KEYS, TYPES, typeLabel, newTimeline, placeSpans, assignPlaceColor, placeColorMap, uid, nowYm, fmtYm, ymToNum, nowNum, placeKey, overlaps, fmtYear } from './lib.js';
 import { setPending, getPending, sb, SITE, localTimelines, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
 import { Strata, MiniStrip, Months, Places, River, Spiral, Ring, CompareRows } from './views.jsx';
+import { Icon, IconBtn, TopBar, TitleBlock, ViewSwitcher, BottomNav, Menu, goBack, canGoBack } from './ui.jsx';
 
 // ---------- tiny router ----------
 const parse = () => {
@@ -14,7 +15,7 @@ const parse = () => {
   if (p === '/new') return { name: 'new', mine: q.get('mine') !== '0', then: q.get('then') };
   return { name: 'home' };
 };
-export const go = (path) => { window.history.pushState({}, '', path); window.dispatchEvent(new PopStateEvent('popstate')); window.scrollTo(0, 0); };
+export const go = (path) => { window.history.pushState({ i: ((window.history.state && window.history.state.i) || 0) + 1 }, '', path); window.dispatchEvent(new PopStateEvent('popstate')); window.scrollTo(0, 0); };
 
 const Logo = () => (
   <a href="/" className="logo" onClick={(e) => { e.preventDefault(); go('/'); }}>
@@ -119,6 +120,7 @@ function Start({ route, onCreated }) {
   };
   return (
     <main className="narrow">
+      <TopBar back={{ label: 'Back', onClick: () => (step > 1 ? setStep(step - 1) : goBack('/', go)) }} />
       {step === 1 && (
         <form className="stack" onSubmit={(e) => { e.preventDefault(); setStep(2); }}>
           <h1>Whose backstory?</h1>
@@ -298,9 +300,7 @@ function TimelineScreen({ data, editable, view, setView, onChange, header, foote
   return (
     <>
       {header}
-      <nav className="tabs" aria-label="Views">
-        {VIEWS.map(([k, l]) => <button key={k} className={view === k ? 'on' : ''} onClick={() => { setView(k); track('view_opened', k); }}>{l}</button>)}
-      </nav>
+      <ViewSwitcher views={VIEWS} value={view} onChange={(k) => { setView(k); track('view_opened', k); }} />
       <section className="view">
         {view === 'strata' && <Strata data={data} editable={editable} selected={sel} onSelect={open} onMove={move} />}
         {view === 'months' && <Months data={data} onSelect={open} />}
@@ -336,6 +336,7 @@ function EditScreen({ route, user, onNeedLogin, mine }) {
   const [view, setView] = useState(route.view || 'strata');
   const [sheet, setSheet] = useState(null);
   const [menu, setMenu] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   useEffect(() => { setT(localTimelines().find((x) => x.lid === route.lid)); }, [route.lid, user, mine]);
   useEffect(() => {
     if (!t || !user || t.rid) return;
@@ -351,26 +352,32 @@ function EditScreen({ route, user, onNeedLogin, mine }) {
   const update = (next) => setT(upsertLocal(next));
   const onChange = (data) => update({ ...t, data });
   const del = async () => { if (t.rid) await deleteRemote(t.rid); removeLocal(t.lid); go('/'); };
+  const status = !user
+    ? <>Not saved · <button className="link inline" onClick={() => onNeedLogin('Save to keep it, share it, and open it on other devices.')}>Save</button></>
+    : !t.rid ? 'Saving…' : 'Saved';
   const header = (
-    <div className="tl-head">
-      <div><h1>{t.data.name}</h1><span className="mono small muted">b. {fmtYm(t.data.birth)}{t.data.mine ? '' : ' · written by you'}</span></div>
-      <div className="head-btns">
-        <button className="btn sm" onClick={() => setSheet('share')}>Share</button>
-        <button className="btn sm ghost" onClick={() => go(`/compare?p=l:${t.lid}`)}>Compare</button>
-        <button className="btn sm ghost" aria-label="More" onClick={() => setMenu(!menu)}>⋯</button>
-        {menu && (
-          <div className="menu" onMouseLeave={() => setMenu(false)}>
-            <button onClick={() => { setSheet('palette'); setMenu(false); }}>Palette</button>
-            <button onClick={() => { setSheet('details'); setMenu(false); }}>Name & birth</button>
-            <button onClick={() => { setSheet('delete'); setMenu(false); }}>Delete</button>
-          </div>
-        )}
-      </div>
-    </div>
+    <>
+      <TopBar
+        back={t.data.mine ? null : { label: 'People', onClick: () => goBack('/', go) }}
+        left={<Logo />}
+        title={t.data.name}
+        titleVisible={scrolled}
+        right={<>
+          <IconBtn name="share" label="Share" onClick={() => setSheet('share')} />
+          <span className="menu-wrap"><IconBtn name="more" label="More" onClick={(e) => { e.stopPropagation(); setMenu(!menu); }} />
+            {menu && <Menu onClose={() => setMenu(false)} items={[
+              ['Palette', () => { setSheet('palette'); setMenu(false); }],
+              ['Name & birth', () => { setSheet('details'); setMenu(false); }],
+              user ? ['Log out', () => { signOut(); setMenu(false); }] : ['Log in', () => { onNeedLogin(); setMenu(false); }],
+              ['Delete timeline', () => { setSheet('delete'); setMenu(false); }, true],
+            ]} />}
+          </span>
+        </>}
+      />
+      <TitleBlock title={t.data.name} sub={<>b. {fmtYm(t.data.birth)}{t.data.mine ? '' : ' · written by you'} · {status}</>} onHidden={setScrolled} />
+    </>
   );
-  const footer = !user ? (
-    <div className="banner"><span>Not saved yet</span><button className="link" onClick={() => onNeedLogin('Save to keep it, share it, and open it on other devices.')}>Save</button></div>
-  ) : !t.rid ? <div className="banner"><span>Saving…</span></div> : null;
+  const footer = null;
   return (
     <main>
       <TimelineScreen data={t.data} editable view={view} setView={setView} onChange={onChange} header={header} footer={footer} />
@@ -406,9 +413,10 @@ function SharedScreen({ route, user, mine, saved, onNeedLogin, refreshSaved }) {
   const [item, setItem] = useState(undefined);
   const [view, setView] = useState('strata');
   const [busy, setBusy] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   useEffect(() => { getShared(route.slug).then((d) => setItem(d || null)).catch(() => setItem(null)); }, [route.slug]);
-  if (item === undefined) return <main className="narrow"><p className="muted">Loading…</p></main>;
-  if (item === null) return <main className="narrow stack"><h1>Link not found</h1><p className="muted">It may have been turned off.</p><button className="btn" onClick={() => go('/')}>Make your own</button></main>;
+  if (item === undefined) return <main className="narrow"><TopBar back={{ label: 'Back', onClick: () => goBack('/', go) }} /><p className="muted">Loading…</p></main>;
+  if (item === null) return <main className="narrow stack"><TopBar back={{ label: 'Back', onClick: () => goBack('/', go) }} /><h1>Link not found</h1><p className="muted">It may have been turned off.</p><button className="btn" onClick={() => go('/')}>Make your own</button></main>;
   const isMine = mine.some((t) => t.rid === item.id);
   const isSaved = saved.some((s) => s.id === item.id);
   const save = async () => {
@@ -422,9 +430,10 @@ function SharedScreen({ route, user, mine, saved, onNeedLogin, refreshSaved }) {
     go(`/compare?p=l:${me.lid},s:${route.slug}`);
   };
   const header = (
-    <div className="tl-head">
-      <div><h1>{item.data.name}</h1><span className="mono small muted">b. {fmtYm(item.data.birth)} · {isMine ? 'yours' : 'shared with you'}</span></div>
-    </div>
+    <>
+      <TopBar back={{ label: canGoBack() ? 'Back' : 'People', onClick: () => goBack('/', go) }} title={item.data.name} titleVisible={scrolled} />
+      <TitleBlock title={item.data.name} sub={`b. ${fmtYm(item.data.birth)} · ${isMine ? 'yours' : 'shared with you'}`} onHidden={setScrolled} />
+    </>
   );
   const footer = !isMine && (
     <div className="cta">
@@ -441,6 +450,8 @@ function CompareScreen({ route, mine, saved }) {
   const [mode, setMode] = useState('real');
   const [range, setRange] = useState(null);
   const [picking, setPicking] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const hasShared = route.ids.some((x) => x.startsWith('s:'));
   useEffect(() => {
     (async () => {
       const out = [];
@@ -461,7 +472,7 @@ function CompareScreen({ route, mine, saved }) {
     return [Math.min(...people.map((p) => ymToNum(p.data.birth))), nowNum()];
   }, [people, mode]);
   useEffect(() => setRange(full), [full[0], full[1]]);
-  if (!people || !range) return <main className="narrow"><p className="muted">Loading…</p></main>;
+  if (!people || !range) return <main className="narrow"><TopBar left={<Logo />} /><p className="muted">Loading…</p></main>;
   const ov = overlaps(people);
   const pal = PALETTES[(people[0] && people[0].data.palette) || 'earth'].c;
   const sharedColors = {};
@@ -475,7 +486,8 @@ function CompareScreen({ route, mine, saved }) {
   const ageAt = 25;
   return (
     <main>
-      <div className="tl-head"><div><h1>Compare</h1><span className="mono small muted">{people.map((p) => p.label).join(' + ')}</span></div><div className="head-btns"><button className="btn sm ghost" onClick={() => setPicking(true)}>People</button></div></div>
+      <TopBar back={hasShared && canGoBack() ? { label: 'Back', onClick: () => goBack('/', go) } : null} left={<Logo />} title="Compare" titleVisible={scrolled} right={<IconBtn name="people" label="Choose people" onClick={() => setPicking(true)} />} />
+      <TitleBlock title="Compare" sub={people.length ? people.map((p) => p.label).join(' + ') : 'Pick who to compare'} onHidden={setScrolled} />
       <div className="seg"><button className={mode === 'real' ? 'on' : ''} onClick={() => setMode('real')}>Real dates</button><button className={mode === 'age' ? 'on' : ''} onClick={() => setMode('age')}>By age</button></div>
       {people.length >= 1 && (
         <>
@@ -535,11 +547,11 @@ function Home({ mine, saved, user, onNeedLogin, refreshSaved }) {
   if (!mine.length && !saved.length) {
     return (
       <main className="narrow hero">
+        <TopBar left={<Logo />} right={!user ? <button className="link" onClick={() => onNeedLogin('Log in to see your saved timelines.')}>Log in</button> : null} />
         <h1>Everyone has a backstory.</h1>
         <p className="lead">Map where you’ve lived, studied and worked. Share one link. Compare lives side by side.</p>
         <button className="btn" onClick={() => go('/new')}>Start mine</button>
         <button className="btn ghost" onClick={() => go('/new?mine=0')}>Write one for a friend</button>
-        {!user && <button className="link" onClick={() => onNeedLogin('Log in to see your saved timelines.')}>Log in</button>}
       </main>
     );
   }
@@ -547,7 +559,8 @@ function Home({ mine, saved, user, onNeedLogin, refreshSaved }) {
   const written = mine.filter((t) => !t.data.mine);
   return (
     <main className="narrow">
-      <div className="tl-head"><h1>People</h1><div className="head-btns">{(mine.length + saved.length) > 1 && <button className="btn sm ghost" onClick={() => go(`/compare?p=${[...own.map((t) => 'l:' + t.lid), ...saved.slice(0, 1).map((s) => 's:' + s.slug)].join(',')}`)}>Compare</button>}</div></div>
+      <TopBar left={<Logo />} title="People" titleVisible={false} right={user ? <button className="link" onClick={() => signOut()} title={user.email}>Log out</button> : <button className="link" onClick={() => onNeedLogin()}>Log in</button>} />
+      <TitleBlock title="People" sub={user ? user.email : 'Not logged in'} />
       <div className="stack">
         {own.map((t) => <PersonCard key={t.lid} name={own.length > 1 ? t.data.name : 'You'} meta={t.rid ? 'Yours · saved' : 'Yours · not saved yet'} data={t.data} onClick={() => go(`/t/${t.lid}`)} />)}
         {!own.length && <button className="btn ghost" onClick={() => go('/new')}>+ Start yours</button>}
@@ -606,22 +619,20 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="top">
-        <Logo />
-        <nav className="mainnav" aria-label="Main">
-          <button className={route.name === 'edit' && myTl && route.lid === myTl.lid ? 'on' : ''} onClick={() => go(myTl ? `/t/${myTl.lid}` : '/new')}>Mine</button>
-          <button className={route.name === 'home' ? 'on' : ''} onClick={() => go('/')}>People</button>
-          <button className={route.name === 'compare' ? 'on' : ''} onClick={() => go(myTl ? `/compare?p=l:${myTl.lid}` : '/compare')}>Compare</button>
-        </nav>
-        <div className="top-right">
-          {user ? <button className="link" onClick={() => signOut()} title={user.email}>Log out</button> : <button className="link" onClick={() => needLogin()}>Log in</button>}
-        </div>
-      </header>
+
       {route.name === 'home' && <Home mine={mine} saved={saved} user={user} onNeedLogin={needLogin} refreshSaved={refreshSaved} />}
       {route.name === 'new' && <Start route={route} onCreated={(t) => { setMine(localTimelines()); go(route.then ? decodeURIComponent(route.then).replace('p=', `p=l:${t.lid},`) : `/t/${t.lid}`); }} />}
       {route.name === 'edit' && <EditScreen key={route.lid} route={route} user={user} onNeedLogin={needLogin} mine={mine} />}
       {route.name === 'shared' && <SharedScreen route={route} user={user} mine={mine} saved={saved} onNeedLogin={needLogin} refreshSaved={refreshSaved} />}
       {route.name === 'compare' && <CompareScreen route={route} mine={mine} saved={saved} />}
+      {route.name !== 'new' && (
+        <BottomNav
+          active={route.name === 'home' ? 'people' : route.name === 'compare' ? 'compare' : route.name === 'edit' && myTl && route.lid === myTl.lid ? 'mine' : null}
+          onMine={() => go(myTl ? `/t/${myTl.lid}` : '/new')}
+          onPeople={() => go('/')}
+          onCompare={() => go(myTl ? `/compare?p=l:${myTl.lid}` : '/compare')}
+        />
+      )}
       {login && <Login reason={login.reason} onClose={() => setLogin(null)} onDone={onLoggedIn} />}
     </div>
   );
