@@ -85,24 +85,50 @@ export function rowsOf(data) {
   return rows;
 }
 
+// Place colors are computed from the places on the timeline right now (not stored),
+// so renames and deletions never use up colors. Rules:
+// 1) distinct places get distinct colors while there are 4 or fewer;
+// 2) beyond 4, a place never shares a color with the place right before or after it;
+// 3) a user override (data.placeColors[key]) wins when present.
+const cache = new WeakMap();
+export function placeColorMap(data) {
+  if (cache.has(data)) return cache.get(data);
+  const spans = placeSpans(data);
+  const order = [];
+  spans.forEach((c) => { const k = placeKey(c.title); if (!order.includes(k)) order.push(k); });
+  const neighbors = {};
+  spans.forEach((c, i) => {
+    const k = placeKey(c.title);
+    neighbors[k] = neighbors[k] || new Set();
+    [spans[i - 1], spans[i + 1]].forEach((n) => n && placeKey(n.title) !== k && neighbors[k].add(placeKey(n.title)));
+  });
+  const map = {}, used = [0, 0, 0, 0];
+  const overrides = data.colorOverrides || {};
+  order.forEach((k) => { if (overrides[k] != null) { map[k] = overrides[k]; used[overrides[k]]++; } });
+  order.forEach((k) => {
+    if (map[k] != null) return;
+    const blocked = new Set([...neighbors[k]].map((n) => map[n]).filter((v) => v != null));
+    const free = [0, 1, 2, 3].filter((i) => !blocked.has(i));
+    const pool = free.length ? free : [0, 1, 2, 3];
+    const pick = pool.reduce((best, i) => (used[i] < used[best] ? i : best), pool[0]);
+    map[k] = pick; used[pick]++;
+  });
+  cache.set(data, map);
+  return map;
+}
+
 export function colorOf(data, ch, idxInRow = 0) {
   const pal = (PALETTES[data.palette] || PALETTES.earth).c;
   if (ch.type === 'place') {
-    const k = placeKey(ch.title);
-    const i = data.placeColors && data.placeColors[k] != null ? data.placeColors[k] : 0;
-    return pal[i % 4];
+    const i = placeColorMap(data)[placeKey(ch.title)];
+    return pal[(i ?? 0) % 4];
   }
   return pal[(idxInRow + (ch.type === 'job' ? 0 : ch.type === 'school' ? 1 : 2)) % 4];
 }
 
-export function assignPlaceColor(data, title) {
-  const k = placeKey(title);
-  const pc = { ...(data.placeColors || {}) };
-  if (pc[k] == null) {
-    const used = Object.keys(pc).length;
-    pc[k] = used % 4;
-  }
-  return pc;
+// kept for older saved data; colors are now computed in placeColorMap
+export function assignPlaceColor(data) {
+  return data.placeColors || {};
 }
 
 export const startNum = (data) => ymToNum(data.birth);
