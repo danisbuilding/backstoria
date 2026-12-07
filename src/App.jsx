@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState, useCallback, Suspense, lazy } from 'react';
 const MapView = lazy(() => import('./MapView.jsx'));
-import { TimePlayer, useTimePlayback } from './TimePlayer.jsx';
+import { TimePlayer, useTimePlayback, useFollow } from './TimePlayer.jsx';
 import { asOfData, PALETTES, PALETTE_KEYS, typeLabel, newTimeline, normalizeShare, placeSpans, uid, fmtYm, fmtRange, byStart, nextStart, yearNum, ymToNum, nowNum, placeKey, overlaps, fmtYear } from './lib.js';
 import { ChapterSheet, ChapterFields, DateField, MiniPreview, TypeTiles, TypeIcon, TILES, newDraft, draftError, chapterFrom, applyDraft } from './inputs.jsx';
 import { setPending, getPending, sb, SITE, localTimelines, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
@@ -308,10 +308,12 @@ function TimelineScreen({ data, editable, view, setView, onChange, header, foote
   const pt0 = ymToNum(data.birth), pt1 = nowNum();
   const pb = useTimePlayback(pt0, pt1);
   const d = useMemo(() => asOfData(data, pb.t), [data, pb.t == null ? null : Math.round(pb.t * 24)]);
+  useFollow(d.asOf, pb.playing);
   return (
     <>
       {header}
       <ViewSwitcher views={VIEWS} value={view} onChange={(k) => { setView(k); track('view_opened', k); }} />
+      {view !== 'map' && <TimePlayer t0={pt0} t1={pt1} pb={pb} label={(v, full) => (full ? 'now' : Math.floor(v))} />}
       <section className="view">
         {view === 'strata' && <Strata data={d} editable={editable && pb.t == null} selected={sel} onSelect={open} onMove={move} />}
         {view === 'months' && <Months data={d} onSelect={open} />}
@@ -320,7 +322,6 @@ function TimelineScreen({ data, editable, view, setView, onChange, header, foote
         {view === 'spiral' && <Spiral data={d} />}
         {view === 'ring' && <Ring data={d} />}
         {view === 'map' && <Suspense fallback={<MapLoading />}><MapView people={[{ label: data.name, color: mapColor(data), data }]} editable={editable} onGeo={editable && onChange ? (g) => onChange({ ...data, geo: { ...(data.geo || {}), ...g } }) : undefined} /></Suspense>}
-        {view !== 'map' && <TimePlayer t0={pt0} t1={pt1} pb={pb} label={(v, full) => (full ? 'now' : Math.floor(v))} />}
       </section>
       {!editable && selCh && (
         <div className="note-card"><div className="note-head"><b>{selCh.title}</b><span className="mono small">{fmtRange(selCh)}</span></div>{selCh.note && <p>{selCh.note}</p>}</div>
@@ -534,8 +535,8 @@ function CompareScreen({ route, mine, saved }) {
             <Suspense fallback={<MapLoading />}><MapView people={shown} mode={mode} /></Suspense>
           ) : (
             <>
-              <CompareRows people={pb.t == null ? shown : shown.map((p) => ({ ...p, data: asOfData(p.data, mode === 'age' ? ymToNum(p.data.birth) + pb.t : pb.t) }))} mode={mode} range={range} sharedColors={sharedColors} />
               <TimePlayer t0={full[0]} t1={full[1]} pb={pb} label={(v, end) => (mode === 'age' ? `age ${Math.floor(v)}` : end ? 'now' : Math.floor(v))} />
+              <CompareRows people={pb.t == null ? shown : shown.map((p) => ({ ...p, data: asOfData(p.data, mode === 'age' ? ymToNum(p.data.birth) + pb.t : pb.t) }))} mode={mode} range={range} sharedColors={sharedColors} />
             </>
           )}
           {mode === 'real' ? (

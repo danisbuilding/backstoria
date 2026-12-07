@@ -3,8 +3,10 @@ import React, { useEffect, useState } from 'react';
 const SPEED = 2.4; // years per second
 
 // t === null means "show everything" (the normal, finished state)
+export const RATES = [0.5, 1, 2, 4];
 export function useTimePlayback(t0, t1, speed = SPEED) {
   const [t, setT] = useState(null);
+  const [rate, setRate] = useState(1);
   const [playing, setPlaying] = useState(false);
   const [played, setPlayed] = useState(false);
   useEffect(() => {
@@ -13,7 +15,7 @@ export function useTimePlayback(t0, t1, speed = SPEED) {
     const step = (now) => {
       const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
       setT((cur) => {
-        const nt = (cur == null ? t0 : cur) + dt * speed;
+        const nt = (cur == null ? t0 : cur) + dt * speed * rate;
         if (nt >= t1) { setPlaying(false); return null; }
         return nt;
       });
@@ -21,7 +23,7 @@ export function useTimePlayback(t0, t1, speed = SPEED) {
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [playing, t0, t1, speed]);
+  }, [playing, t0, t1, speed, rate]);
   const toggle = () => {
     if (playing) { setPlaying(false); return; }
     if (t == null) setT(t0);
@@ -29,7 +31,8 @@ export function useTimePlayback(t0, t1, speed = SPEED) {
     setPlaying(true);
   };
   const scrub = (v) => { setPlaying(false); setT(v >= t1 - 1 / 24 ? null : v); };
-  return { t, playing, toggle, scrub, played };
+  const nextRate = () => setRate((r) => RATES[(RATES.indexOf(r) + 1) % RATES.length]);
+  return { t, playing, toggle, scrub, played, rate, nextRate };
 }
 
 const PlayIcon = () => <svg width="13" height="15" viewBox="0 0 14 16"><path d="M2 1.5v13l11-6.5z" fill="#fff" /></svg>;
@@ -51,6 +54,24 @@ export function TimePlayer({ t0, t1, pb, label }) {
         <input type="range" min={t0} max={t1} step={1 / 24} value={cur} onChange={(e) => pb.scrub(+e.target.value)} aria-label="Year" />
       </div>
       <span className="tp-year mono">{label ? label(cur, pb.t == null) : Math.floor(cur)}</span>
+      <SpeedChip rate={pb.rate} onClick={pb.nextRate} />
     </div>
   );
+}
+
+export const fmtRate = (r) => (r === 0.5 ? '½×' : `${r}×`);
+export function SpeedChip({ rate, onClick }) {
+  return <button className="tp-rate mono" onClick={onClick} aria-label={`Speed ${rate} times. Tap to change`}>{fmtRate(rate)}</button>;
+}
+
+// keep the growing edge of a long view on screen while it plays
+export function useFollow(t, playing) {
+  useEffect(() => {
+    if (!playing || t == null) return;
+    const el = document.querySelector('section.view [data-frontier]');
+    if (!el) return;
+    const r = el.getBoundingClientRect(), vh = window.innerHeight;
+    if (r.bottom > vh * 0.72) window.scrollBy(0, r.bottom - vh * 0.62);
+    else if (r.top < 190) window.scrollBy(0, r.top - vh * 0.45);
+  }, [t, playing]);
 }

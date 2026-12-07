@@ -5,6 +5,7 @@ import { placeSpans, ymToNum, nowNum, colorOf, fmtYear } from './lib.js';
 import { draw, fitProjection, stateAt, MOVE_YEARS } from './mapdraw.js';
 import { knownGeo, geocode, geoKey } from './geo.js';
 import { useWidth } from './views.jsx';
+import { SpeedChip, RATES } from './TimePlayer.jsx';
 
 const LAND = feature(landTopo, landTopo.objects.land);
 const SPEED = 1.6; // timeline years per second
@@ -65,6 +66,7 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
     setPlaying(!reduced);
   }, [pending, firstMove, t0, mode]);
   const [pulse, setPulse] = useState(0.5);
+  const [rate, setRate] = useState(1);
 
   // playback loop
   useEffect(() => {
@@ -75,7 +77,8 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
       setPulse(0.5 + 0.5 * Math.sin(now / 260));
       setT((cur) => {
         const moving = plan.some((p) => p.stops.some((s, i) => i > 0 && cur >= s.t0 && cur < s.t0 + MOVE_YEARS));
-        const nt = cur + dt * SPEED * (moving ? SLOW : 1);
+        if (!Number.isFinite(cur)) return t0;
+        const nt = cur + dt * SPEED * rate * (moving ? SLOW : 1);
         if (nt >= t1) { setPlaying(false); return t1; }
         return nt;
       });
@@ -83,7 +86,7 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [playing, plan, t1]);
+  }, [playing, plan, t1, rate]);
 
   const h = Math.round(Math.min(Math.max(w * 0.7, 240), 440));
   const drawn = plan.map((p) => ({ color: p.color, stops: p.stops }));
@@ -105,19 +108,14 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
   return (
     <div className="mapview" ref={ref}>
       <div className="map-year mono">{yearLabel}</div>
-      <canvas ref={canvas} style={{ width: '100%', height: h, display: 'block' }} aria-label="Map of places over time" />
-      <div className="map-who">
-        {plan.map((p, i) => {
-          const st = proj && p.stops.length ? stateAt(p, t, proj) : null;
-          const here = st ? p.stops[st.i] : null;
-          return (
-            <div key={i} className="map-who-row">
-              <i style={{ background: p.color, boxShadow: `0 0 8px ${p.color}` }} />
-              {people.length > 1 && <b>{p.label}</b>}
-              <span className="muted">{!here ? (pending ? 'finding places…' : p.stops.length ? 'not born yet' : 'no places on the map yet') : st.moving ? `${p.stops[st.i - 1].name} → ${here.name}` : here.name}</span>
-            </div>
-          );
-        })}
+      <div className="map-ctrl">
+        <span className="mono small muted">{mode === 'age' ? 'age 0' : Math.floor(t0)}</span>
+        <button className="map-play" onClick={play} aria-label={playing ? 'Pause' : ended ? 'Replay from the start' : 'Play'}>
+          {ended ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4.5h4.5" /></svg>
+            : playing ? <svg width="14" height="16" viewBox="0 0 14 16"><rect x="1" y="1" width="4" height="14" rx="1" fill="#fff" /><rect x="9" y="1" width="4" height="14" rx="1" fill="#fff" /></svg>
+            : <svg width="14" height="16" viewBox="0 0 14 16"><path d="M2 1.5v13l11-6.5z" fill="#fff" /></svg>}
+        </button>
+        <span className="map-ctrl-r"><span className="mono small muted">{mode === 'age' ? `age ${Math.floor(t1)}` : fmtYear(t1)}</span><SpeedChip rate={rate} onClick={() => setRate((r) => RATES[(RATES.indexOf(r) + 1) % RATES.length])} /></span>
       </div>
       <div className="map-track">
         {plan.map((p, i) => (
@@ -132,14 +130,19 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
         <div className="map-head" style={{ left: x(t) }} />
         <input type="range" min={t0} max={t1} step={1 / 24} value={t} onChange={(e) => scrub(e.target.value)} aria-label="Year" />
       </div>
-      <div className="map-ctrl">
-        <span className="mono small muted">{mode === 'age' ? 'age 0' : Math.floor(t0)}</span>
-        <button className="map-play" onClick={play} aria-label={playing ? 'Pause' : ended ? 'Replay from the start' : 'Play'}>
-          {ended ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4.5h4.5" /></svg>
-            : playing ? <svg width="14" height="16" viewBox="0 0 14 16"><rect x="1" y="1" width="4" height="14" rx="1" fill="#fff" /><rect x="9" y="1" width="4" height="14" rx="1" fill="#fff" /></svg>
-            : <svg width="14" height="16" viewBox="0 0 14 16"><path d="M2 1.5v13l11-6.5z" fill="#fff" /></svg>}
-        </button>
-        <span className="mono small muted">{mode === 'age' ? `age ${Math.floor(t1)}` : fmtYear(t1)}</span>
+      <canvas ref={canvas} style={{ width: '100%', height: h, display: 'block' }} aria-label="Map of places over time" />
+      <div className="map-who">
+        {plan.map((p, i) => {
+          const st = proj && p.stops.length ? stateAt(p, t, proj) : null;
+          const here = st ? p.stops[st.i] : null;
+          return (
+            <div key={i} className="map-who-row">
+              <i style={{ background: p.color, boxShadow: `0 0 8px ${p.color}` }} />
+              {people.length > 1 && <b>{p.label}</b>}
+              <span className="muted">{!here ? (pending ? 'finding places…' : p.stops.length ? 'not born yet' : 'no places on the map yet') : st.moving ? `${p.stops[st.i - 1].name} → ${here.name}` : here.name}</span>
+            </div>
+          );
+        })}
       </div>
       {!pending && missingAll.length > 0 && (
         <div className="map-missing small">

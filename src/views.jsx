@@ -122,6 +122,7 @@ export function Months({ data, onSelect }) {
   const t0 = ymToNum(data.birth), now = nowNum();
   const spans = placeSpans(data).map((c) => ({ c, a: ymToNum(c.start), b: c.end ? ymToNum(c.end) : now }));
   const blocks = [];
+  const fk = data.asOf != null ? Math.floor((data.asOf - t0) * 12) : -1;
   for (let d = 0; d < 8; d++) {
     const cells = [];
     for (let i = 0; i < 120; i++) {
@@ -136,9 +137,12 @@ export function Months({ data, onSelect }) {
       {blocks.map((cells, d) => (
         <div key={d} className="decade">
           <div className="decade-grid">
-            {cells.map((c, i) => c
-              ? <button key={i} className="cell" style={{ background: c.bg }} title={c.title} aria-label={c.title} onClick={() => onSelect && onSelect(c.id)} />
-              : <span key={i} className="cell empty" />)}
+            {cells.map((c, i) => {
+              const fr = d * 120 + i === fk ? { 'data-frontier': '' } : {};
+              return c
+                ? <button key={i} {...fr} className="cell" style={{ background: c.bg }} title={c.title} aria-label={c.title} onClick={() => onSelect && onSelect(c.id)} />
+                : <span key={i} {...fr} className="cell empty" />;
+            })}
           </div>
           <span className="mono small">{d * 10}–{d * 10 + 9}</span>
         </div>
@@ -209,7 +213,8 @@ export function River({ data, onSelect }) {
             );
           })}
           {spans.slice(1).map((c) => <circle key={c.id} cx={X(Y(ymToNum(c.start)))} cy={Y(ymToNum(c.start))} r="7" fill="#fff" stroke="#161616" strokeWidth="2.5" />)}
-          <circle cx={X(Y(t1))} cy={Y(t1)} r="7" fill="#161616" />
+          <circle cx={X(Y(data.asOf != null ? data.asOf : t1))} cy={Y(data.asOf != null ? data.asOf : t1)} r="7" fill="#161616" />
+          {data.asOf != null && <circle data-frontier="" cx={X(Y(data.asOf))} cy={Y(data.asOf)} r="10" fill="none" />}
         </svg>
       )}
       {spans.map((c) => {

@@ -116,6 +116,7 @@ export function draw(ctx, { w, h, dpr = 1, land, people, t, style = 'dots', proj
       }
     }
     let [x, y] = st.pos;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
     // nudge if another dot sits on the same spot
     const hit = placed.filter((q) => Math.hypot(q[0] - x, q[1] - y) < 9).length;
     if (hit) { x += 11 * hit; }

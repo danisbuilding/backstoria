@@ -299,12 +299,13 @@ main.start { padding-bottom: 24px; }
 .map-who { display: grid; gap: 4px; margin-top: 6px; font-size: 14px; }
 .map-who-row { display: flex; align-items: center; gap: 8px; }
 .map-who-row i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-.map-track { position: relative; margin-top: 14px; padding: 4px 0; }
+.map-track { position: relative; margin: 6px 0 10px; padding: 4px 0; }
 .map-strip { position: relative; height: 12px; margin-bottom: 5px; }
 .map-strip span { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
 .map-head { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 2px; pointer-events: none; }
 .map-track input[type=range] { position: absolute; inset: -8px 0; width: 100%; height: calc(100% + 16px); margin: 0; opacity: 0; cursor: ew-resize; }
-.map-ctrl { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.map-ctrl { display: flex; justify-content: space-between; align-items: center; margin: 4px 0 6px; }
+.map-ctrl-r { display: flex; align-items: center; gap: 10px; }
 .map-play { width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .map-missing { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
 .map-fix { display: flex; gap: 8px; width: 100%; margin-top: 6px; }
@@ -321,10 +322,12 @@ main.start { padding-bottom: 24px; }
 .cmp-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 1px; }
 
 /* ---------- time player (all views) ---------- */
-.tplayer { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; }
+.tplayer { position: sticky; top: 56px; z-index: 30; background: rgba(255,255,255,.96); backdrop-filter: blur(8px); display: flex; align-items: center; gap: 12px; margin: 0 -20px 12px; padding: 8px 20px; }
 .tp-btn { width: 40px; height: 40px; flex: none; border-radius: 50%; border: 0; background: var(--ink); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .tp-track { position: relative; flex: 1; height: 6px; border-radius: 3px; background: var(--soft); }
 .tp-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: rgba(31,42,36,.28); }
 .tp-head { position: absolute; top: -6px; width: 3px; height: 18px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); pointer-events: none; }
 .tp-track input[type=range] { position: absolute; inset: -14px 0; width: 100%; height: calc(100% + 28px); margin: 0; opacity: 0; cursor: ew-resize; }
 .tp-year { flex: none; min-width: 44px; text-align: right; font-size: 13px; }
+
+.tp-rate { flex: none; height: 32px; min-width: 42px; padding: 0 9px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); font-size: 13px; cursor: pointer; }
