@@ -43,7 +43,7 @@ begin new.updated_at = now(); return new; end; $$;
 create trigger timelines_touch before update on public.timelines for each row execute function public.touch_updated_at();
 revoke execute on function public.touch_updated_at() from public, anon, authenticated;
 
--- Friend-written timelines aren't shared; birth is year-only; pre-v2 share settings hide school + relationship.
+-- Friend-written timelines aren't shared; birth is year-only; pre-v2 share settings hide school, relationship, moment.
 create or replace function public.get_shared(p_slug text)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare t public.timelines; d jsonb; hidden jsonb; show_notes boolean; birth text; birth_year text;
@@ -54,7 +54,7 @@ begin
   if coalesce((d->>'mine')::boolean, false) is not true then return null; end if;
   hidden := coalesce(d->'share'->'hiddenTypes', '[]'::jsonb);
   if coalesce((d->'share'->>'v')::int, 1) < 2 then
-    hidden := hidden || '["school","relationship"]'::jsonb;
+    hidden := hidden || '["school","relationship","moment"]'::jsonb;
   end if;
   show_notes := coalesce((d->'share'->>'showNotes')::boolean, true);
   birth := d->>'birth';

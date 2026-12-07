@@ -264,7 +264,7 @@ function ShareSheet({ t, user, onUpdate, onClose, onLogin, view }) {
           <Toggle label="Show notes" on={share.showNotes !== false} onChange={(v) => setShare({ showNotes: v })} />
           {[['job', 'jobs'], ['school', 'schools'], ['relationship', 'relationships'], ['moment', 'moments'], ['other', 'other chapters']].map(([ty, lbl]) => <Toggle key={ty} label={`Show ${lbl}`} on={!share.hiddenTypes.includes(ty)} onChange={() => toggleType(ty)} />)}
         </div>
-        <p className="muted small">Shared links show birth year only. Schools and relationships are off unless you turn them on.</p>
+        <p className="muted small">Shared links show birth year only. Schools, relationships and moments are off unless you turn them on.</p>
         <p className="muted small">Saved by {count} {count === 1 ? 'person' : 'people'}</p>
       </div>
     </Sheet>
