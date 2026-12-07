@@ -9,7 +9,7 @@ const parse = () => {
   const p = window.location.pathname.replace(/\/+$/, '') || '/';
   const q = new URLSearchParams(window.location.search);
   let m;
-  if ((m = p.match(/^\/s\/([a-z0-9-]+)$/))) return { name: 'shared', slug: m[1] };
+  if ((m = p.match(/^\/s\/([a-z0-9-]+)$/))) return { name: 'shared', slug: m[1], view: q.get('v') || 'strata' };
   if ((m = p.match(/^\/t\/([a-z0-9]+)$/))) return { name: 'edit', lid: m[1], view: q.get('v') || 'strata' };
   if (p === '/compare') return { name: 'compare', ids: (q.get('p') || '').split(',').filter(Boolean) };
   if (p === '/new') return { name: 'new', mine: q.get('mine') !== '0', then: q.get('then') };
@@ -219,8 +219,9 @@ function ChapterForm({ data, chapter, onSave, onDelete, onClose }) {
 }
 
 // ---------- share sheet ----------
-function ShareSheet({ t, user, onUpdate, onClose, onLogin }) {
+function ShareSheet({ t, user, onUpdate, onClose, onLogin, view }) {
   const [count, setCount] = useState(0);
+  const [linkView, setLinkView] = useState(view || 'strata');
   const [copied, setCopied] = useState(false);
   const [err, setErr] = useState('');
   const [tries, setTries] = useState(0);
@@ -247,7 +248,7 @@ function ShareSheet({ t, user, onUpdate, onClose, onLogin }) {
       </Sheet>
     );
   }
-  const url = `${SITE}/s/${t.slug}`;
+  const url = `${SITE}/s/${t.slug}${linkView !== 'strata' ? `?v=${linkView}` : ''}`;
   const share = t.data.share || { showNotes: true, hiddenTypes: [] };
   const setShare = (s) => onUpdate({ ...t, data: { ...t.data, share: { ...share, ...s } } });
   const toggleType = (ty) => setShare({ hiddenTypes: share.hiddenTypes.includes(ty) ? share.hiddenTypes.filter((x) => x !== ty) : [...share.hiddenTypes, ty] });
@@ -257,6 +258,7 @@ function ShareSheet({ t, user, onUpdate, onClose, onLogin }) {
     <Sheet title="Share" onClose={onClose}>
       <div className="stack">
         <div className="copy-row"><input readOnly value={t.isShared === false ? 'Link off' : url} aria-label="Share link" className="mono" /><button className="btn sm" onClick={copy} disabled={t.isShared === false}>{copied ? 'Copied' : 'Copy'}</button></div>
+        <div className="field"><span>Opens on</span><ViewSwitcher views={VIEWS} value={linkView} onChange={setLinkView} /></div>
         <button className="btn" onClick={send} disabled={t.isShared === false}>Send…</button>
         <div className="toggles">
           <Toggle label="Link on" on={t.isShared !== false} onChange={(v) => onUpdate({ ...t, isShared: v })} />
@@ -381,7 +383,7 @@ function EditScreen({ route, user, onNeedLogin, mine }) {
   return (
     <main>
       <TimelineScreen data={t.data} editable view={view} setView={setView} onChange={onChange} header={header} footer={footer} />
-      {sheet === 'share' && <ShareSheet t={t} user={user} onUpdate={update} onClose={() => setSheet(null)} onLogin={() => { setSheet(null); onNeedLogin('Save to get your link.'); }} />}
+      {sheet === 'share' && <ShareSheet view={view} t={t} user={user} onUpdate={update} onClose={() => setSheet(null)} onLogin={() => { setSheet(null); onNeedLogin('Save to get your link.'); }} />}
       {sheet === 'palette' && <Sheet title="Palette" onClose={() => setSheet(null)}><PalettePicker value={t.data.palette} onPick={(k) => { onChange({ ...t.data, palette: k }); track('palette_changed', k); }} /></Sheet>}
       {sheet === 'details' && <DetailsSheet data={t.data} onSave={(d) => { onChange(d); setSheet(null); }} onClose={() => setSheet(null)} />}
       {sheet === 'delete' && <Sheet title="Delete timeline?" onClose={() => setSheet(null)}><div className="stack"><p className="muted">This removes {t.data.name}’s timeline{t.rid ? ' and its share link' : ''}. It can’t be undone.</p><button className="btn danger" onClick={del}>Delete</button></div></Sheet>}
@@ -411,7 +413,8 @@ function DetailsSheet({ data, onSave, onClose }) {
 // ---------- shared view ----------
 function SharedScreen({ route, user, mine, saved, onNeedLogin, refreshSaved }) {
   const [item, setItem] = useState(undefined);
-  const [view, setView] = useState('strata');
+  const [view, setViewState] = useState(VIEWS.some(([k]) => k === route.view) ? route.view : 'strata');
+  const setView = (k) => { setViewState(k); const u = new URL(window.location.href); if (k === 'strata') u.searchParams.delete('v'); else u.searchParams.set('v', k); window.history.replaceState(window.history.state, '', u.pathname + u.search); };
   const [busy, setBusy] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => { getShared(route.slug).then((d) => setItem(d || null)).catch(() => setItem(null)); }, [route.slug]);
@@ -431,14 +434,17 @@ function SharedScreen({ route, user, mine, saved, onNeedLogin, refreshSaved }) {
   };
   const header = (
     <>
-      <TopBar back={{ label: canGoBack() ? 'Back' : 'People', onClick: () => goBack('/', go) }} title={item.data.name} titleVisible={scrolled} />
+      <TopBar back={canGoBack() ? { label: 'Back', onClick: () => window.history.back() } : null} left={<Logo />} title={item.data.name} titleVisible={scrolled}
+        right={isMine ? <button className="link" onClick={() => { const t = mine.find((x) => x.rid === item.id); go(t ? `/t/${t.lid}` : '/'); }}>Edit</button> : !mine.length ? <button className="link" onClick={() => go('/new')}>Make yours</button> : null} />
       <TitleBlock title={item.data.name} sub={`b. ${fmtYm(item.data.birth)} · ${isMine ? 'yours' : 'shared with you'}`} onHidden={setScrolled} />
     </>
   );
   const footer = !isMine && (
-    <div className="cta">
-      <button className="btn" onClick={compare}>Compare with mine</button>
-      <button className="btn ghost" onClick={save} disabled={isSaved || busy}>{isSaved ? 'Saved' : `Save ${item.data.name.split(' ')[0]}`}</button>
+    <div className="cta-bar">
+      <div className="cta-in">
+        <button className="btn" onClick={compare}>Compare with mine</button>
+        <button className="btn ghost" onClick={save} disabled={isSaved || busy}>{isSaved ? 'Saved' : 'Save'}</button>
+      </div>
     </div>
   );
   return <main><TimelineScreen data={item.data} editable={false} view={view} setView={setView} onChange={() => {}} header={header} footer={footer} /></main>;
@@ -625,7 +631,7 @@ export default function App() {
       {route.name === 'edit' && <EditScreen key={route.lid} route={route} user={user} onNeedLogin={needLogin} mine={mine} />}
       {route.name === 'shared' && <SharedScreen route={route} user={user} mine={mine} saved={saved} onNeedLogin={needLogin} refreshSaved={refreshSaved} />}
       {route.name === 'compare' && <CompareScreen route={route} mine={mine} saved={saved} />}
-      {route.name !== 'new' && (
+      {route.name !== 'new' && route.name !== 'shared' && (
         <BottomNav
           active={route.name === 'home' ? 'people' : route.name === 'compare' ? 'compare' : route.name === 'edit' && myTl && route.lid === myTl.lid ? 'mine' : null}
           onMine={() => go(myTl ? `/t/${myTl.lid}` : '/new')}
