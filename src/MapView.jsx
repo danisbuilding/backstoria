@@ -5,7 +5,7 @@ import { placeSpans, ymToNum, nowNum, colorOf, fmtYear } from './lib.js';
 import { draw, fitProjection, stateAt, MOVE_YEARS } from './mapdraw.js';
 import { knownGeo, geocode, geoKey } from './geo.js';
 import { useWidth } from './views.jsx';
-import { SpeedChip, RATES } from './TimePlayer.jsx';
+import { SpeedChip, RATES, PlayLink, CloseBtn } from './TimePlayer.jsx';
 
 const LAND = feature(landTopo, landTopo.objects.land);
 const SPEED = 1.6; // timeline years per second
@@ -58,13 +58,10 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
   const t0 = Math.min(...plan.map((p) => (mode === 'age' ? 0 : ymToNum(p.data.birth))));
   const t1 = mode === 'age' ? Math.max(...plan.map((p) => nowNum() - ymToNum(p.data.birth))) : nowNum();
   const firstMove = Math.min(...plan.flatMap((p) => p.stops.slice(1).map((s) => s.t0)), t1);
-  const [t, setT] = useState(() => Math.max(t0, firstMove - 1.5));
+  const [t, setT] = useState(t1);
   const [playing, setPlaying] = useState(false);
-  useEffect(() => {
-    if (pending || touched.current) return;
-    setT(Math.max(t0, firstMove - 1.2));
-    setPlaying(!reduced);
-  }, [pending, firstMove, t0, mode]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { if (!open) setT(t1); }, [t1, mode]);
   const [pulse, setPulse] = useState(0.5);
   const [rate, setRate] = useState(1);
 
@@ -79,7 +76,7 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
         const moving = plan.some((p) => p.stops.some((s, i) => i > 0 && cur >= s.t0 && cur < s.t0 + MOVE_YEARS));
         if (!Number.isFinite(cur)) return t0;
         const nt = cur + dt * SPEED * rate * (moving ? SLOW : 1);
-        if (nt >= t1) { setPlaying(false); return t1; }
+        if (nt >= t1) { setPlaying(false); setOpen(false); return t1; }
         return nt;
       });
       raf = requestAnimationFrame(step);
@@ -101,13 +98,16 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
   const scrub = (v) => { touched.current = true; setPlaying(false); setT(+v); };
   const ended = !playing && t >= t1 - 0.01;
   const play = () => { touched.current = true; if (ended) { setT(t0); setPlaying(true); return; } setPlaying(!playing); };
+  const start = () => { touched.current = true; setOpen(true); setT(t0); setPlaying(true); };
+  const close = () => { setPlaying(false); setOpen(false); setT(t1); };
   const x = (v) => `${((v - t0) / (t1 - t0)) * 100}%`;
   const missingAll = plan.flatMap((p) => p.missing);
   const yearLabel = mode === 'age' ? `age ${Math.max(0, Math.floor(t))}` : Math.floor(t);
 
   return (
     <div className="mapview" ref={ref}>
-      <div className="map-year mono">{yearLabel}</div>
+      {open && <div className="map-year mono">{yearLabel}</div>}
+      {!open ? <PlayLink onClick={start} text="Watch the moves" /> : (<>
       <div className="map-ctrl">
         <span className="mono small muted">{mode === 'age' ? 'age 0' : Math.floor(t0)}</span>
         <button className="map-play" onClick={play} aria-label={playing ? 'Pause' : ended ? 'Replay from the start' : 'Play'}>
@@ -115,7 +115,7 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
             : playing ? <svg width="14" height="16" viewBox="0 0 14 16"><rect x="1" y="1" width="4" height="14" rx="1" fill="#fff" /><rect x="9" y="1" width="4" height="14" rx="1" fill="#fff" /></svg>
             : <svg width="14" height="16" viewBox="0 0 14 16"><path d="M2 1.5v13l11-6.5z" fill="#fff" /></svg>}
         </button>
-        <span className="map-ctrl-r"><span className="mono small muted">{mode === 'age' ? `age ${Math.floor(t1)}` : fmtYear(t1)}</span><SpeedChip rate={rate} onClick={() => setRate((r) => RATES[(RATES.indexOf(r) + 1) % RATES.length])} /></span>
+        <span className="map-ctrl-r"><span className="mono small muted">{mode === 'age' ? `age ${Math.floor(t1)}` : fmtYear(t1)}</span><SpeedChip rate={rate} onClick={() => setRate((r) => RATES[(RATES.indexOf(r) + 1) % RATES.length])} /><CloseBtn onClick={close} /></span>
       </div>
       <div className="map-track">
         {plan.map((p, i) => (
@@ -130,6 +130,7 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
         <div className="map-head" style={{ left: x(t) }} />
         <input type="range" min={t0} max={t1} step={1 / 24} value={t} onChange={(e) => scrub(e.target.value)} aria-label="Year" />
       </div>
+      </>)}
       <canvas ref={canvas} style={{ width: '100%', height: h, display: 'block' }} aria-label="Map of places over time" />
       <div className="map-who">
         {plan.map((p, i) => {

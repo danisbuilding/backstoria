@@ -331,3 +331,7 @@ main.start { padding-bottom: 24px; }
 .tp-year { flex: none; min-width: 44px; text-align: right; font-size: 13px; }
 
 .tp-rate { flex: none; height: 32px; min-width: 42px; padding: 0 9px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); font-size: 13px; cursor: pointer; }
+
+.play-link { display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; padding: 4px 0; margin: -6px 0 10px; color: var(--muted); font: 500 13.5px Inter, sans-serif; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); cursor: pointer; }
+.play-link:hover { color: var(--ink); }
+.tp-close { flex: none; width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; }
