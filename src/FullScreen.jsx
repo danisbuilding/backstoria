@@ -37,7 +37,7 @@ export function FullScreen({ title, label, onClose, children }) {
       <div className="fs-head">
         <div className="fs-title"><b>{title}</b><span className="mono small muted">{label}</span></div>
         <button className="fs-close" onClick={onClose} aria-label="Exit full screen">
-          <svg width="18" height="18" viewBox="0 0 18 18"><path d="M3 3l12 12M15 3L3 15" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" /></svg>
+          <svg width="16" height="16" viewBox="0 0 18 18"><path d="M3 3l12 12M15 3L3 15" stroke="#161616" strokeWidth="2" strokeLinecap="round" /></svg>
         </button>
       </div>
       <div className="fs-body">{children}</div>

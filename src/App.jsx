@@ -509,6 +509,8 @@ function CompareScreen({ route, mine, saved }) {
   }, [people, mode]);
   useEffect(() => setRange(full), [full[0], full[1]]);
   const pb = useTimePlayback(full[0], full[1]);
+  const [fs, setFs] = useState(false);
+  useEffect(() => { const on = () => setFs(true); window.addEventListener('bs:fullscreen', on); return () => window.removeEventListener('bs:fullscreen', on); }, []);
   if (!people || !range) return <main className="narrow"><TopBar left={<Logo />} /><p className="muted">Loading…</p></main>;
   const all = people.map((p, i) => ({ ...p, color: MAP_COLORS[i % MAP_COLORS.length] }));
   const shown = all.filter((p) => !hidden.includes(p.id));
@@ -525,10 +527,8 @@ function CompareScreen({ route, mine, saved }) {
   };
   const candidates = [...mine.map((t) => ({ id: `l:${t.lid}`, name: t.data.mine ? `You (${t.data.name})` : t.data.name, data: t.data })), ...saved.map((s) => ({ id: `s:${s.slug}`, name: s.data.name, data: s.data }))];
   const ageAt = 25;
-  return (
-    <main>
-      <TopBar back={hasShared && canGoBack() ? { label: 'Back', onClick: () => goBack('/', go) } : null} left={<Logo />} title="Compare" titleVisible={scrolled} right={<IconBtn name="people" label="Choose people" onClick={() => setPicking(true)} />} />
-      <TitleBlock title="Compare" sub={people.length ? people.map((p) => p.label).join(' + ') : 'Pick who to compare'} onHidden={setScrolled} />
+  const renderChips = () => (
+    <>
       {all.length > 1 && (
         <div className="who-chips">
           {all.map((p) => (
@@ -538,6 +538,25 @@ function CompareScreen({ route, mine, saved }) {
           ))}
         </div>
       )}
+    </>
+  );
+  const renderBody = () => (
+    <>
+          {cview === 'map' ? (
+            <Suspense fallback={<MapLoading />}><MapView people={shown} mode={mode} /></Suspense>
+          ) : (
+            <>
+              <TimePlayer t0={full[0]} t1={full[1]} pb={pb} label={(v, end) => (mode === 'age' ? `age ${Math.floor(v)}` : end ? 'now' : Math.floor(v))} />
+              <CompareRows people={pb.t == null ? shown : shown.map((p) => ({ ...p, data: asOfData(p.data, mode === 'age' ? ymToNum(p.data.birth) + pb.t : pb.t) }))} mode={mode} range={range} sharedColors={sharedColors} />
+            </>
+          )}
+    </>
+  );
+  return (
+    <main>
+      <TopBar back={hasShared && canGoBack() ? { label: 'Back', onClick: () => goBack('/', go) } : null} left={<Logo />} title="Compare" titleVisible={scrolled} right={<><FsButton /><IconBtn name="people" label="Choose people" onClick={() => setPicking(true)} /></>} />
+      <TitleBlock title="Compare" sub={people.length ? people.map((p) => p.label).join(' + ') : 'Pick who to compare'} onHidden={setScrolled} />
+      {renderChips()}
       <div className="seg"><button className={mode === 'real' ? 'on' : ''} onClick={() => setMode('real')}>Real dates</button><button className={mode === 'age' ? 'on' : ''} onClick={() => setMode('age')}>By age</button></div>
       {people.length >= 1 && (
         <>
@@ -547,14 +566,7 @@ function CompareScreen({ route, mine, saved }) {
             <div className="range-labels mono small"><span>{mode === 'age' ? `age ${Math.floor(lo)}` : Math.floor(lo)}</span><span>{mode === 'age' ? `age ${Math.floor(hi)}` : fmtYear(hi)}</span></div>
           </div>
           <div className="seg small-seg"><button className={cview === 'rows' ? 'on' : ''} onClick={() => setCview('rows')}>Rows</button><button className={cview === 'map' ? 'on' : ''} onClick={() => { setCview('map'); track('view_opened', 'compare_map'); }}>Map</button></div>
-          {cview === 'map' ? (
-            <Suspense fallback={<MapLoading />}><MapView people={shown} mode={mode} /></Suspense>
-          ) : (
-            <>
-              <TimePlayer t0={full[0]} t1={full[1]} pb={pb} label={(v, end) => (mode === 'age' ? `age ${Math.floor(v)}` : end ? 'now' : Math.floor(v))} />
-              <CompareRows people={pb.t == null ? shown : shown.map((p) => ({ ...p, data: asOfData(p.data, mode === 'age' ? ymToNum(p.data.birth) + pb.t : pb.t) }))} mode={mode} range={range} sharedColors={sharedColors} />
-            </>
-          )}
+          {!fs && renderBody()}
           {mode === 'real' ? (
             <div className="list">
               <h3 className="label">Overlaps</h3>
@@ -567,6 +579,12 @@ function CompareScreen({ route, mine, saved }) {
             <AgeCard people={shown} />
           )}
         </>
+      )}
+      {fs && (
+        <FullScreen title={people.map((p) => p.label).join(' + ')} label={cview === 'map' ? 'Map' : mode === 'age' ? 'By age' : 'Real dates'} onClose={() => setFs(false)}>
+          {renderChips()}
+          {renderBody()}
+        </FullScreen>
       )}
       {picking && (
         <Sheet title="Compare who?" onClose={() => setPicking(false)}>

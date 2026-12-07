@@ -8,7 +8,7 @@ export const MOVE_YEARS = 0.6; // how much timeline time an arc takes
 export function fitProjection(people, w, h, pad = 22) {
   const pts = [];
   people.forEach((p) => p.stops.forEach((s) => pts.push([s.lon, s.lat])));
-  if (!pts.length) pts.push([0, 20]);
+  if (!pts.length) return geoNaturalEarth1().fitExtent([[pad, pad], [w - pad, h - pad]], { type: 'Sphere' });
   if (pts.length === 1) pts.push([pts[0][0] + 0.5, pts[0][1] + 0.5]);
   const proj = geoNaturalEarth1().fitExtent([[pad, pad], [w - pad, h - pad]], { type: 'MultiPoint', coordinates: pts });
   const world = geoNaturalEarth1().fitExtent([[pad, pad], [w - pad, h - pad]], { type: 'Sphere' }).scale();
