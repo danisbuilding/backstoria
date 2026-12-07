@@ -27,7 +27,7 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
     const stops = [], missing = [];
     spans.forEach((s) => {
       const g = knownGeo(p.data, s.title);
-      if (g) stops.push({ lat: g[0], lon: g[1], t0: ymToNum(s.start) - offset(p), name: s.title.split(',')[0].trim(), ch: s });
+      if (g) stops.push({ lat: g[0], lon: g[1], t0: ymToNum(s.start) - offset(p), name: s.title.split(',')[0].trim(), ch: s, color: people.length === 1 ? colorOf(p.data, s) : null });
       else missing.push(s.title);
     });
     return { ...p, stops, missing: [...new Set(missing)], spans };

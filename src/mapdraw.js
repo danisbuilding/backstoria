@@ -86,9 +86,10 @@ export function draw(ctx, { w, h, dpr = 1, land, people, t, style = 'dots', proj
   // trails (past moves), faint
   people.forEach((p) => {
     const st = stateAt(p, t, proj); if (!st) return;
-    ctx.strokeStyle = p.color; ctx.globalAlpha = 0.22; ctx.lineWidth = 1.2;
+    ctx.globalAlpha = 0.3; ctx.lineWidth = 1.3;
     for (let j = 1; j <= st.i; j++) {
       if (j === st.i && st.moving) break;
+      ctx.strokeStyle = p.stops[j - 1].color || p.color;
       const a = proj([p.stops[j - 1].lon, p.stops[j - 1].lat]), b = proj([p.stops[j].lon, p.stops[j].lat]);
       ctx.beginPath(); for (let k = 0; k <= 1.0001; k += 0.04) { const q = arcPoint(a, b, k); k === 0 ? ctx.moveTo(...q) : ctx.lineTo(...q); } ctx.stroke();
     }
@@ -104,8 +105,9 @@ export function draw(ctx, { w, h, dpr = 1, land, people, t, style = 'dots', proj
       // glowing arc drawn up to k, brighter at the head
       for (let pass = 0; pass < 2; pass++) {
         ctx.save();
-        ctx.strokeStyle = p.color; ctx.lineCap = 'round';
-        ctx.shadowColor = p.color; ctx.shadowBlur = pass ? 0 : 14;
+        const ac = p.stops[st.i - 1].color || p.color;
+        ctx.strokeStyle = ac; ctx.lineCap = 'round';
+        ctx.shadowColor = ac; ctx.shadowBlur = pass ? 0 : 14;
         ctx.lineWidth = pass ? 1.8 : 3.2; ctx.globalAlpha = pass ? 1 : 0.55;
         ctx.beginPath();
         const n = 48;
