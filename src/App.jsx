@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
-import { PALETTES, PALETTE_KEYS, TYPES, typeLabel, newTimeline, placeSpans, assignPlaceColor, uid, nowYm, fmtYm, ymToNum, nowNum, placeKey, overlaps, fmtYear } from './lib.js';
+import { PALETTES, PALETTE_KEYS, TYPES, typeLabel, newTimeline, placeSpans, assignPlaceColor, placeColorMap, uid, nowYm, fmtYm, ymToNum, nowNum, placeKey, overlaps, fmtYear } from './lib.js';
 import { setPending, getPending, sb, SITE, localTimelines, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
 import { Strata, MiniStrip, Months, Places, River, Spiral, Ring, CompareRows } from './views.jsx';
 
@@ -91,7 +91,7 @@ function PalettePicker({ value, onPick }) {
         return (
           <button key={k} className={`pal ${value === k ? 'on' : ''}`} onClick={() => onPick(k)} aria-pressed={value === k}>
             <span className="pal-name">{PALETTES[k].name}</span>
-            <span className="pal-bar">{[[8, 0], [4, 1], [10, 0], [5, 2], [6, 0], [8, 3]].map(([f, i], j) => <i key={j} style={{ flex: f, background: c[i] }} />)}</span>
+            <span className="pal-bar">{[[8, 0], [4, 1], [6, 4], [5, 2], [6, 5], [8, 3]].map(([f, i], j) => <i key={j} style={{ flex: f, background: c[i] }} />)}</span>
           </button>
         );
       })}
@@ -162,6 +162,11 @@ function ChapterForm({ data, chapter, onSave, onDelete, onClose }) {
   const [start, setStart] = useState(chapter.start || '');
   const [end, setEnd] = useState(chapter.end || '');
   const [note, setNote] = useState(chapter.note || '');
+  const pal = PALETTES[data.palette].c;
+  const initKey = placeKey(chapter.title || '');
+  const hasOverride = data.colorOverrides && data.colorOverrides[initKey] != null;
+  const [color, setColor] = useState(hasOverride ? data.colorOverrides[initKey] : 'auto');
+  const autoIdx = placeColorMap(data)[placeKey(title)];
   const placeNames = [...new Set(placeSpans(data).map((c) => c.title))];
   const isFirstPlace = !isNew && type === 'place' && placeSpans(data)[0]?.id === chapter.id;
   const submit = (e) => {
@@ -169,7 +174,7 @@ function ChapterForm({ data, chapter, onSave, onDelete, onClose }) {
     const ch = { id: chapter.id || uid(), type, title: title.trim(), start, note: note.trim() };
     if (type !== 'place') ch.end = end || null;
     if (type === 'other') ch.customLabel = label.trim();
-    onSave(ch);
+    onSave(ch, type === 'place' ? color : undefined);
   };
   return (
     <Sheet title={isNew ? 'New chapter' : title || 'Chapter'} onClose={onClose}>
@@ -184,6 +189,16 @@ function ChapterForm({ data, chapter, onSave, onDelete, onClose }) {
         </label>
         {type === 'place' && placeNames.length > 0 && (
           <div className="chips">{placeNames.map((n) => <button type="button" key={n} className={`chip ${title === n ? 'on' : ''}`} onClick={() => setTitle(n)}>{n.split(',')[0]}</button>)}</div>
+        )}
+        {type === 'place' && (
+          <div className="field"><span>Color{title ? ` · every ${title.split(',')[0]} block` : ''}</span>
+            <div className="swatches">
+              <button type="button" className={`sw-auto ${color === 'auto' ? 'on' : ''}`} onClick={() => setColor('auto')} aria-pressed={color === 'auto'}>
+                <i style={{ background: autoIdx != null ? pal[autoIdx] : pal[0] }} />Auto
+              </button>
+              {pal.map((c, i) => <button type="button" key={i} className={`swatch ${color === i ? 'on' : ''}`} style={{ background: c }} onClick={() => setColor(i)} aria-label={`Color ${i + 1}`} aria-pressed={color === i} />)}
+            </div>
+          </div>
         )}
         <div className="two">
           <label className="field"><span>From</span><input type="month" required value={start} min={data.birth} max={nowYm()} onChange={(e) => setStart(e.target.value)} disabled={isFirstPlace} /></label>
@@ -247,9 +262,14 @@ function TimelineScreen({ data, editable, view, setView, onChange, header, foote
   const chapters = data.chapters || [];
   const selCh = chapters.find((c) => c.id === sel) || placeSpans(data).find((c) => c.id === sel);
   const spanOf = (id) => placeSpans(data).find((c) => c.id === id) || chapters.find((c) => c.id === id);
-  const saveCh = (ch) => {
+  const saveCh = (ch, color) => {
     let next = { ...data };
-    if (ch.type === 'place') next.placeColors = assignPlaceColor(data, ch.title);
+    if (ch.type === 'place' && color !== undefined) {
+      const ov = { ...(data.colorOverrides || {}) };
+      const k = placeKey(ch.title);
+      if (color === 'auto') delete ov[k]; else ov[k] = color;
+      next.colorOverrides = ov;
+    }
     const exists = chapters.some((c) => c.id === ch.id);
     next.chapters = exists ? chapters.map((c) => (c.id === ch.id ? ch : c)) : [...chapters, ch];
     if (!exists) track('chapter_added', ch.type);
@@ -424,7 +444,7 @@ function CompareScreen({ route, mine, saved }) {
   const ov = overlaps(people);
   const pal = PALETTES[(people[0] && people[0].data.palette) || 'earth'].c;
   const sharedColors = {};
-  [...new Set(ov.map((o) => o.key))].forEach((k, i) => (sharedColors[k] = [pal[0], pal[2], pal[1], pal[3]][i % 4]));
+  [...new Set(ov.map((o) => o.key))].forEach((k, i) => (sharedColors[k] = [pal[0], pal[2], pal[1], pal[4] || pal[3], pal[5] || pal[3], pal[3]][i % 6]));
   const [lo, hi] = range;
   const toggleId = (id) => {
     const ids = route.ids.includes(id) ? route.ids.filter((x) => x !== id) : [...route.ids, id];

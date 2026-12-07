@@ -183,3 +183,10 @@ main.narrow { max-width: 460px; margin: 0 auto; }
 .toggle i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .15s; }
 .toggle i.on { background: var(--ink); }
 .toggle i.on::after { left: 21px; }
+
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.swatch { width: 32px; height: 32px; border-radius: 50%; border: none; padding: 0; }
+.swatch.on { outline: 2.5px solid var(--ink); outline-offset: 3px; }
+.sw-auto { height: 32px; padding: 0 12px 0 6px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+.sw-auto i { width: 20px; height: 20px; border-radius: 50%; }
+.sw-auto.on { border-color: var(--ink); }
