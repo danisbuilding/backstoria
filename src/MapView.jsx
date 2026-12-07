@@ -107,7 +107,7 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
   return (
     <div className="mapview" ref={ref}>
       {open && <div className="map-year mono">{yearLabel}</div>}
-      {!open ? <PlayLink onClick={start} text="Watch the moves" /> : (<>
+      {!open ? <PlayLink onClick={start} text="Watch timeline" /> : (<>
       <div className="map-ctrl">
         <span className="mono small muted">{mode === 'age' ? 'age 0' : Math.floor(t0)}</span>
         <button className="map-play" onClick={play} aria-label={playing ? 'Pause' : ended ? 'Replay from the start' : 'Play'}>

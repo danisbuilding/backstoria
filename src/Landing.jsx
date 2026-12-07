@@ -32,7 +32,7 @@ const Mark = ({ size = 26 }) => (
 );
 const Wordmark = ({ height = 24 }) => {
   const [w, h] = WORDMARK_VIEWBOX.split(' ').slice(2).map(Number);
-  return <svg height={height} width={(height * w) / h} viewBox={WORDMARK_VIEWBOX} role="img" aria-label="backstoria"><path d={WORDMARK_PATH} fill={INK} /></svg>;
+  return <svg height={height} width={(height * w) / h} viewBox={WORDMARK_VIEWBOX} role="img" aria-label="Backstoria"><path d={WORDMARK_PATH} fill={INK} /></svg>;
 };
 
 // ---------- the line (hero + view) ----------
@@ -303,7 +303,7 @@ export default function Landing({ onStart, onLogin }) {
       </section>
 
       <section className="lp-close lp-wrap">
-        <h2 className="lp-serif">What’s your<br />backstory?</h2>
+        <h2 className="lp-serif">What’s your<br />story?</h2>
         <button className="lp-btn" onClick={onStart}>Start mine →</button>
       </section>
 
