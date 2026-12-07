@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { PALETTES, PALETTE_KEYS, TYPES, typeLabel, newTimeline, placeSpans, assignPlaceColor, uid, nowYm, fmtYm, ymToNum, nowNum, placeKey, overlaps, fmtYear } from './lib.js';
-import { sb, SITE, localTimelines, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
+import { setPending, getPending, sb, SITE, localTimelines, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
 import { Strata, MiniStrip, Months, Places, River, Spiral, Ring, CompareRows } from './views.jsx';
 
 // ---------- tiny router ----------
@@ -61,13 +61,19 @@ function Login({ onClose, onDone, reason }) {
           {reason && <p className="muted">{reason}</p>}
           <label className="field"><span>Email</span><input type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" /></label>
           <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send code'}</button>
-          <p className="muted small">No password. We email you a 6-digit code.</p>
+          <p className="muted small">No password. We email you a sign-in link.</p>
         </form>
       ) : (
         <form onSubmit={verify} className="stack">
-          <p className="muted">Code sent to <b>{email}</b></p>
-          <label className="field"><span>6-digit code</span><input inputMode="numeric" autoComplete="one-time-code" maxLength={10} autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} className="code-input" /></label>
-          <button className="btn" disabled={busy || code.length < 6}>{busy ? 'Checking…' : 'Save'}</button>
+          <p>We sent a sign-in link to <b>{email}</b>.</p>
+          <p className="muted">Open it on this device, in this browser. You’ll come right back here, saved.</p>
+          <details>
+            <summary className="muted small">Got a 6-digit code instead?</summary>
+            <div className="stack" style={{ marginTop: 10 }}>
+              <label className="field"><span>Code</span><input inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} className="code-input" /></label>
+              <button className="btn" disabled={busy || code.length < 6}>{busy ? 'Checking…' : 'Save'}</button>
+            </div>
+          </details>
           <button type="button" className="link" onClick={() => setStep('email')}>Change email · Resend</button>
         </form>
       )}
@@ -365,7 +371,7 @@ function SharedScreen({ route, user, mine, saved, onNeedLogin, refreshSaved }) {
   const isMine = mine.some((t) => t.rid === item.id);
   const isSaved = saved.some((s) => s.id === item.id);
   const save = async () => {
-    if (!user) return onNeedLogin(`Save ${item.data.name.split(' ')[0]} to your People.`, async () => { await saveOther(item.id); await refreshSaved(); });
+    if (!user) { setPending({ type: 'save', id: item.id }); return onNeedLogin(`Save ${item.data.name.split(' ')[0]} to your People.`, async () => { await saveOther(item.id); setPending(null); await refreshSaved(); }); }
     setBusy(true); try { await saveOther(item.id); await refreshSaved(); } finally { setBusy(false); }
   };
   const compare = () => {
@@ -537,7 +543,13 @@ export default function App() {
   }, []);
   const refreshSaved = useCallback(async () => setSaved(await fetchSaved(user?.id)), [user?.id]);
   useEffect(() => {
-    (async () => { if (user) { setMine(await syncMine(user.id)); await refreshSaved(); } else setSaved([]); })();
+    (async () => {
+      if (!user) { setSaved([]); return; }
+      setMine(await syncMine(user.id));
+      const p = getPending();
+      if (p && p.type === 'save') { try { await saveOther(p.id); } catch (e) { console.warn(e); } setPending(null); }
+      await refreshSaved();
+    })();
   }, [user?.id]);
 
   const needLogin = (reason, after) => setLogin({ reason, after });

@@ -34,7 +34,9 @@ export function track(name, detail) {
 }
 
 // ---------- auth ----------
-export const sendCode = (email) => sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: SITE } });
+export const sendCode = (email) => sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: (location.origin.includes('localhost') ? SITE : location.origin) + location.pathname + location.search } });
+export const setPending = (p) => { try { p ? localStorage.setItem('bs.pending', JSON.stringify(p)) : localStorage.removeItem('bs.pending'); } catch {} };
+export const getPending = () => { try { return JSON.parse(localStorage.getItem('bs.pending')); } catch { return null; } };
 export const verifyCode = (email, token) => sb.auth.verifyOtp({ email, token, type: 'email' });
 export const signOut = () => sb.auth.signOut();
 
