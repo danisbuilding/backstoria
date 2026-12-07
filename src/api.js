@@ -41,8 +41,21 @@ export const verifyCode = (email, token) => sb.auth.verifyOtp({ email, token, ty
 export const signOut = () => sb.auth.signOut();
 
 // ---------- sync own timelines ----------
-export async function pushTimeline(t, userId) {
-  if (!userId) return t;
+const inflight = new Map();
+export function pushTimeline(t, userId) {
+  if (!userId) return Promise.resolve(t);
+  if (!t.rid) {
+    if (inflight.has(t.lid)) return inflight.get(t.lid);
+    const p = pushTimelineRaw(t, userId).finally(() => inflight.delete(t.lid));
+    inflight.set(t.lid, p);
+    return p;
+  }
+  return pushTimelineRaw(t, userId);
+}
+async function pushTimelineRaw(t, userId) {
+  // re-read: another call may have created it already
+  const cur = localTimelines().find((x) => x.lid === t.lid);
+  if (cur && cur.rid && !t.rid) t = { ...t, rid: cur.rid, slug: cur.slug };
   if (t.rid) {
     const { error } = await sb.from('timelines').update({ data: t.data, is_shared: t.isShared !== false }).eq('id', t.rid);
     if (error) throw error;

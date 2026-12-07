@@ -220,11 +220,28 @@ function ChapterForm({ data, chapter, onSave, onDelete, onClose }) {
 function ShareSheet({ t, user, onUpdate, onClose, onLogin }) {
   const [count, setCount] = useState(0);
   const [copied, setCopied] = useState(false);
-  useEffect(() => { track('share_opened'); if (t.rid) saveCount(t.rid).then(setCount); }, [t.rid]);
-  if (!user || !t.rid) {
+  const [err, setErr] = useState('');
+  const [tries, setTries] = useState(0);
+  useEffect(() => { track('share_opened'); }, []);
+  useEffect(() => { if (t.rid) saveCount(t.rid).then(setCount); }, [t.rid]);
+  useEffect(() => {
+    if (!user || t.rid) return;
+    setErr('');
+    pushTimeline(t, user.id).then((nt) => nt && nt.rid && onUpdate(nt)).catch((e) => setErr(e.message || 'Could not save. Try again.'));
+  }, [user, t.rid, tries]);
+  if (!user) {
     return (
       <Sheet title="Share" onClose={onClose}>
         <div className="stack"><p className="muted">Save first to get a link. Takes 20 seconds.</p><button className="btn" onClick={onLogin}>Save</button></div>
+      </Sheet>
+    );
+  }
+  if (!t.rid) {
+    return (
+      <Sheet title="Share" onClose={onClose}>
+        <div className="stack">
+          {err ? <><p className="error">{err}</p><button className="btn" onClick={() => setTries(tries + 1)}>Try again</button></> : <p className="muted">Making your link…</p>}
+        </div>
       </Sheet>
     );
   }
@@ -314,12 +331,16 @@ function TimelineScreen({ data, editable, view, setView, onChange, header, foote
   );
 }
 
-function EditScreen({ route, user, onNeedLogin }) {
+function EditScreen({ route, user, onNeedLogin, mine }) {
   const [t, setT] = useState(() => localTimelines().find((x) => x.lid === route.lid));
   const [view, setView] = useState(route.view || 'strata');
   const [sheet, setSheet] = useState(null);
   const [menu, setMenu] = useState(false);
-  useEffect(() => { setT(localTimelines().find((x) => x.lid === route.lid)); }, [route.lid, user]);
+  useEffect(() => { setT(localTimelines().find((x) => x.lid === route.lid)); }, [route.lid, user, mine]);
+  useEffect(() => {
+    if (!t || !user || t.rid) return;
+    pushTimeline(t, user.id).then((nt) => nt && nt.rid && setT(localTimelines().find((x) => x.lid === route.lid))).catch(console.warn);
+  }, [user, t && t.rid]);
   // debounced push
   useEffect(() => {
     if (!t || !user || !t.rid) return;
@@ -347,9 +368,9 @@ function EditScreen({ route, user, onNeedLogin }) {
       </div>
     </div>
   );
-  const footer = !user && (
+  const footer = !user ? (
     <div className="banner"><span>Not saved yet</span><button className="link" onClick={() => onNeedLogin('Save to keep it, share it, and open it on other devices.')}>Save</button></div>
-  );
+  ) : !t.rid ? <div className="banner"><span>Saving…</span></div> : null;
   return (
     <main>
       <TimelineScreen data={t.data} editable view={view} setView={setView} onChange={onChange} header={header} footer={footer} />
@@ -593,7 +614,7 @@ export default function App() {
       </header>
       {route.name === 'home' && <Home mine={mine} saved={saved} user={user} onNeedLogin={needLogin} refreshSaved={refreshSaved} />}
       {route.name === 'new' && <Start route={route} onCreated={(t) => { setMine(localTimelines()); go(route.then ? decodeURIComponent(route.then).replace('p=', `p=l:${t.lid},`) : `/t/${t.lid}`); }} />}
-      {route.name === 'edit' && <EditScreen key={route.lid} route={route} user={user} onNeedLogin={needLogin} />}
+      {route.name === 'edit' && <EditScreen key={route.lid} route={route} user={user} onNeedLogin={needLogin} mine={mine} />}
       {route.name === 'shared' && <SharedScreen route={route} user={user} mine={mine} saved={saved} onNeedLogin={needLogin} refreshSaved={refreshSaved} />}
       {route.name === 'compare' && <CompareScreen route={route} mine={mine} saved={saved} />}
       {login && <Login reason={login.reason} onClose={() => setLogin(null)} onDone={onLoggedIn} />}
