@@ -19,8 +19,8 @@ export const go = (path) => { window.history.pushState({ i: ((window.history.sta
 
 const Logo = () => (
   <a href="/" className="logo" onClick={(e) => { e.preventDefault(); go('/'); }}>
-    <svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="4" width="6" height="14" rx="1.5" fill="#B9502F" /><rect x="8" y="4" width="4" height="14" rx="1.5" fill="#7E9C8E" /><rect x="13" y="4" width="8" height="14" rx="1.5" fill="#E3B458" /></svg>
-    <span>Backstoria</span>
+    <svg width="22" height="22" viewBox="-0.5 4 92 92" aria-hidden="true"><defs><clipPath id="bs-logo-clip"><path d="M14 8 H50 A21 21 0 0 1 50 50 H56 A21 21 0 0 1 56 92 H14 Z" /></clipPath></defs><g clipPath="url(#bs-logo-clip)"><rect x="0" y="8" width="100" height="26" fill="#22303A" /><rect x="0" y="38" width="100" height="24" fill="#7E9C8E" /><rect x="0" y="66" width="100" height="26" fill="#E3B458" /></g></svg>
+    <span>backstoria</span>
   </a>
 );
 
