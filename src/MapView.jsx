@@ -96,7 +96,8 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
   });
 
   const scrub = (v) => { touched.current = true; setPlaying(false); setT(+v); };
-  const play = () => { touched.current = true; if (t >= t1 - 0.01) setT(Math.max(t0, firstMove - 1.2)); setPlaying(!playing); };
+  const ended = !playing && t >= t1 - 0.01;
+  const play = () => { touched.current = true; if (ended) { setT(t0); setPlaying(true); return; } setPlaying(!playing); };
   const x = (v) => `${((v - t0) / (t1 - t0)) * 100}%`;
   const missingAll = plan.flatMap((p) => p.missing);
   const yearLabel = mode === 'age' ? `age ${Math.max(0, Math.floor(t))}` : Math.floor(t);
@@ -113,7 +114,7 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
             <div key={i} className="map-who-row">
               <i style={{ background: p.color, boxShadow: `0 0 8px ${p.color}` }} />
               {people.length > 1 && <b>{p.label}</b>}
-              <span className="muted">{!here ? (p.stops.length ? 'not born yet' : 'no places on the map yet') : st.moving ? `${p.stops[st.i - 1].name} → ${here.name}` : here.name}</span>
+              <span className="muted">{!here ? (pending ? 'finding places…' : p.stops.length ? 'not born yet' : 'no places on the map yet') : st.moving ? `${p.stops[st.i - 1].name} → ${here.name}` : here.name}</span>
             </div>
           );
         })}
@@ -133,13 +134,14 @@ export default function MapView({ people, mode = 'real', editable, onGeo }) {
       </div>
       <div className="map-ctrl">
         <span className="mono small muted">{mode === 'age' ? 'age 0' : Math.floor(t0)}</span>
-        <button className="map-play" onClick={play} aria-label={playing ? 'Pause' : 'Play'}>
-          {playing ? <svg width="14" height="16" viewBox="0 0 14 16"><rect x="1" y="1" width="4" height="14" rx="1" fill="#fff" /><rect x="9" y="1" width="4" height="14" rx="1" fill="#fff" /></svg>
+        <button className="map-play" onClick={play} aria-label={playing ? 'Pause' : ended ? 'Replay from the start' : 'Play'}>
+          {ended ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4.5h4.5" /></svg>
+            : playing ? <svg width="14" height="16" viewBox="0 0 14 16"><rect x="1" y="1" width="4" height="14" rx="1" fill="#fff" /><rect x="9" y="1" width="4" height="14" rx="1" fill="#fff" /></svg>
             : <svg width="14" height="16" viewBox="0 0 14 16"><path d="M2 1.5v13l11-6.5z" fill="#fff" /></svg>}
         </button>
         <span className="mono small muted">{mode === 'age' ? `age ${Math.floor(t1)}` : fmtYear(t1)}</span>
       </div>
-      {missingAll.length > 0 && (
+      {!pending && missingAll.length > 0 && (
         <div className="map-missing small">
           <span className="muted">Not on the map yet: </span>
           {[...new Set(missingAll)].map((m) => (editable ? <button key={m} className="link" onClick={() => { setFixing(m); setFixText(m); }}>{m}</button> : <span key={m}>{m} </span>))}

@@ -62,14 +62,33 @@ export function TitleBlock({ title, sub, onHidden }) {
 // ---------- view switcher (icons, all visible) ----------
 export function ViewSwitcher({ views, value, onChange }) {
   const cur = views.find((v) => v[0] === value);
+  const row = useRef(null);
+  const [edge, setEdge] = useState({ l: false, r: false });
+  const measure = () => {
+    const el = row.current; if (!el) return;
+    setEdge({ l: el.scrollLeft > 4, r: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+  };
+  useEffect(() => {
+    const el = row.current; if (!el) return;
+    const on = el.querySelector('button.on');
+    if (on && (on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth || on.offsetLeft < el.scrollLeft)) el.scrollTo({ left: on.offsetLeft - 3, behavior: 'smooth' });
+    measure();
+    const ro = new ResizeObserver(measure); ro.observe(el);
+    return () => ro.disconnect();
+  }, [value]);
+  const nudge = (dir) => row.current && row.current.scrollBy({ left: dir * row.current.clientWidth * 0.6, behavior: 'smooth' });
   return (
     <div className="vswitch">
-      <div className="vs-row" role="tablist" aria-label="Views">
-        {views.map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={value === k} aria-label={l} title={l} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>
-            <Icon name={k} size={20} color={value === k ? INK : 'rgba(22,22,22,.5)'} />
-          </button>
-        ))}
+      <div className={`vs-wrap${edge.l ? ' fade-l' : ''}${edge.r ? ' fade-r' : ''}`}>
+        <div className="vs-row" role="tablist" aria-label="Views" ref={row} onScroll={measure}>
+          {views.map(([k, l]) => (
+            <button key={k} role="tab" aria-selected={value === k} aria-label={l} title={l} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>
+              <Icon name={k} size={20} color={value === k ? INK : 'rgba(22,22,22,.5)'} />
+            </button>
+          ))}
+        </div>
+        {edge.l && <button className="vs-more l" aria-label="More views" onClick={() => nudge(-1)}><Icon name="back" size={16} /></button>}
+        {edge.r && <button className="vs-more r" aria-label="More views" onClick={() => nudge(1)}><span style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}><Icon name="back" size={16} /></span></button>}
       </div>
       <div className="vs-label">{cur ? cur[1] : ''}</div>
     </div>
