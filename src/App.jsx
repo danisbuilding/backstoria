@@ -615,11 +615,11 @@ function CompareScreen({ route, mine, saved }) {
               const on = route.ids.includes(c.id), full = !on && route.ids.length >= MAX_COMPARE;
               return (
               <button key={c.id} className={`pcard ${on ? 'on' : ''}`} disabled={full} style={full ? { opacity: 0.4 } : undefined} onClick={() => toggleId(c.id)}>
-                <span className="pcard-top"><i className="check" />{c.name}</span><MiniStrip data={c.data} h={16} />
+                <span className="pcard-top pcard-pick"><i className="pcard-box" aria-hidden="true">{on && <svg viewBox="0 0 16 16" width="12" height="12"><path d="M3 8.5l3 3 7-7" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>}</i>{c.name}</span><MiniStrip data={c.data} h={16} />
               </button>
               );
             })}
-            <button className="btn" onClick={() => setPicking(false)}>Compare {route.ids.length}</button>
+            <button className="btn" disabled={route.ids.length < 2} onClick={() => setPicking(false)}>{route.ids.length < 2 ? `Pick ${2 - route.ids.length} more` : `Compare ${route.ids.length} people`}</button>
           </div>
         </Sheet>
       )}
