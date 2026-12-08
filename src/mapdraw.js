@@ -1,5 +1,5 @@
 // Framework-free map renderer for Backstoria's Map view.
-import { geoNaturalEarth1, geoPath } from 'd3-geo';
+import { geoNaturalEarth1, geoPath, geoContains, geoBounds } from 'd3-geo';
 
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 export const MOVE_YEARS = 0.6; // how much timeline time an arc takes
@@ -53,17 +53,41 @@ export function stateAt(person, t, proj) {
   return { i, pos: here, moving: false };
 }
 
-let landCache = { key: '', canvas: null };
-function landMask(land, proj, w, h, dpr) {
-  const key = `${w}x${h}@${dpr}:${proj.scale().toFixed(2)}:${proj.translate().map((v) => v.toFixed(1))}`;
-  if (landCache.key === key) return landCache.canvas;
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const g = c.getContext('2d');
-  g.fillStyle = '#000';
-  g.beginPath(); geoPath(proj, g)(land); g.fill();
-  landCache = { key, canvas: c, data: g.getImageData(0, 0, w, h).data };
-  return landCache.canvas;
+// Land dots, worked out with geometry rather than by reading pixels back from a
+// canvas: Brave (and other anti-fingerprinting browsers) scramble canvas
+// read-backs, which left the map almost empty there.
+const STEP = 7;
+let polyCache = null;
+function landPolys(land) {
+  if (polyCache && polyCache.land === land) return polyCache.polys;
+  const feats = land.type === 'FeatureCollection' ? land.features : [land];
+  const polys = [];
+  feats.forEach((f) => {
+    const g = f.geometry || f;
+    const rings = g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : [];
+    rings.forEach((coords) => {
+      const poly = { type: 'Polygon', coordinates: coords };
+      polys.push({ poly, b: geoBounds(poly) });
+    });
+  });
+  polyCache = { land, polys };
+  return polys;
+}
+const inBounds = ([lon, lat], [[x0, y0], [x1, y1]]) => lat >= y0 - 0.5 && lat <= y1 + 0.5 && (x0 <= x1 ? lon >= x0 - 0.5 && lon <= x1 + 0.5 : lon >= x0 - 0.5 || lon <= x1 + 0.5);
+let dotCache = { key: '', dots: [] };
+function landDots(land, proj, w, h) {
+  const key = `${w}x${h}:${proj.scale().toFixed(2)}:${proj.translate().map((v) => v.toFixed(1))}:${proj.rotate().map((v) => v.toFixed(1))}`;
+  if (dotCache.key === key) return dotCache.dots;
+  const polys = landPolys(land), dots = [];
+  for (let y = STEP / 2; y < h; y += STEP) for (let x = (Math.round(y / STEP) % 2) * STEP / 2 + STEP / 2; x < w; x += STEP) {
+    const ll = proj.invert([x, y]);
+    if (!ll || !Number.isFinite(ll[0]) || !Number.isFinite(ll[1])) continue;
+    const back = proj(ll); // outside the globe's outline, invert wraps round
+    if (!back || Math.abs(back[0] - x) > 1 || Math.abs(back[1] - y) > 1) continue;
+    if (polys.some((p) => inBounds(ll, p.b) && geoContains(p.poly, ll))) dots.push(x, y);
+  }
+  dotCache = { key, dots };
+  return dots;
 }
 
 export function draw(ctx, { w, h, dpr = 1, land, people, t, style = 'dots', proj, ink = '#CFCFCF', pulse = 0.5 }) {
@@ -72,12 +96,11 @@ export function draw(ctx, { w, h, dpr = 1, land, people, t, style = 'dots', proj
   ctx.clearRect(0, 0, w, h);
   // land
   if (style === 'dots') {
-    landMask(land, proj, w, h, dpr);
-    const data = landCache.data, step = 7;
+    const dots = landDots(land, proj, w, h);
     ctx.fillStyle = ink;
-    for (let y = step / 2; y < h; y += step) for (let x = (Math.round(y / step) % 2) * step / 2 + step / 2; x < w; x += step) {
-      if (data[(Math.floor(y) * w + Math.floor(x)) * 4 + 3] > 0) { ctx.beginPath(); ctx.arc(x, y, 1.45, 0, 7); ctx.fill(); }
-    }
+    ctx.beginPath();
+    for (let i = 0; i < dots.length; i += 2) { ctx.moveTo(dots[i] + 1.45, dots[i + 1]); ctx.arc(dots[i], dots[i + 1], 1.45, 0, 7); }
+    ctx.fill();
   } else {
     ctx.beginPath(); geoPath(proj, ctx)(land);
     if (style === 'fill') { ctx.fillStyle = '#EEEEEE'; ctx.fill(); }
