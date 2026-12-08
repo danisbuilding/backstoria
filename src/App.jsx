@@ -4,7 +4,7 @@ import { TimePlayer, useTimePlayback, useFollow } from './TimePlayer.jsx';
 import { FullScreen, FsButton } from './FullScreen.jsx';
 import { asOfData, PALETTES, PALETTE_KEYS, typeLabel, newTimeline, normalizeShare, placeSpans, uid, fmtYm, fmtRange, byStart, nextStart, yearNum, ymToNum, nowNum, placeKey, overlaps, fmtYear } from './lib.js';
 import { ChapterSheet, ChapterFields, DateField, MiniPreview, TypeTiles, TypeIcon, TILES, newDraft, draftError, chapterFrom, applyDraft } from './inputs.jsx';
-import { countView, setPending, getPending, sb, SITE, localTimelines, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
+import { countView, setPending, getPending, sb, SITE, localTimelines, findLocal, createLocal, upsertLocal, removeLocal, track, sendCode, verifyCode, signOut, pushTimeline, syncMine, deleteRemote, getShared, fetchSaved, saveOther, unsaveOther, saveCount } from './api.js';
 import { Strata, MiniStrip, Months, Places, River, Spiral, Ring, CompareRows } from './views.jsx';
 import { Icon, IconBtn, TopBar, TitleBlock, ViewSwitcher, BottomNav, Menu, goBack, canGoBack } from './ui.jsx';
 import Landing from './Landing.jsx';
@@ -360,16 +360,35 @@ function TimelineScreen({ data, editable, view, setView, onChange, header, foote
   );
 }
 
+// An edit link (/t/…) opened where that timeline isn't: another device, another
+// person, or before logging in.
+function EditLinkMissing({ user, onNeedLogin }) {
+  return (
+    <main className="narrow missing">
+      <h1>This is a private edit link</h1>
+      {user ? (
+        <p>It isn't in your account. It may have been made on another device before it was saved. Open it there and tap Share for a link that works anywhere.</p>
+      ) : (
+        <p>Edit links only open for the person who made the timeline. If it's yours, log in to open it here. If someone sent it to you, ask them for their share link.</p>
+      )}
+      <div className="missing-actions">
+        {!user && <button className="btn" onClick={() => onNeedLogin('Log in to open your timeline on this device.')}>Log in</button>}
+        <button className={user ? 'btn' : 'btn ghost'} onClick={() => go('/')}>Home</button>
+      </div>
+    </main>
+  );
+}
+
 function EditScreen({ route, user, onNeedLogin, mine }) {
-  const [t, setT] = useState(() => localTimelines().find((x) => x.lid === route.lid));
+  const [t, setT] = useState(() => findLocal(route.lid));
   const [view, setView] = useState(route.view || 'strata');
   const [sheet, setSheet] = useState(null);
   const [menu, setMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  useEffect(() => { setT(localTimelines().find((x) => x.lid === route.lid)); }, [route.lid, user, mine]);
+  useEffect(() => { setT(findLocal(route.lid)); }, [route.lid, user, mine]);
   useEffect(() => {
     if (!t || !user || t.rid) return;
-    pushTimeline(t, user.id).then((nt) => nt && nt.rid && setT(localTimelines().find((x) => x.lid === route.lid))).catch(console.warn);
+    pushTimeline(t, user.id).then((nt) => nt && nt.rid && setT(findLocal(route.lid))).catch(console.warn);
   }, [user, t && t.rid]);
   // debounced push
   useEffect(() => {
@@ -377,7 +396,7 @@ function EditScreen({ route, user, onNeedLogin, mine }) {
     const h = setTimeout(() => pushTimeline(t, user.id).catch(console.warn), 900);
     return () => clearTimeout(h);
   }, [t, user]);
-  if (!t) return <main className="narrow"><p>Timeline not found.</p><button className="btn" onClick={() => go('/')}>Home</button></main>;
+  if (!t) return <EditLinkMissing user={user} onNeedLogin={onNeedLogin} />;
   const update = (next) => setT(upsertLocal(next));
   const onChange = (data) => update({ ...t, data });
   const del = async () => { if (t.rid) await deleteRemote(t.rid); removeLocal(t.lid); go('/'); };

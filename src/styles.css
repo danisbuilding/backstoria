@@ -354,3 +354,10 @@ main.start { padding-bottom: 24px; }
 .ov-dots { display: inline-flex; margin-right: 10px; flex: none; min-width: 40px; }
 .ov-dots i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; margin-left: -4px; }
 .ov-dots i:first-child { margin-left: 0; }
+
+/* Edit link opened where its timeline isn't */
+main.missing { padding: 72px 24px 40px; }
+main.missing h1 { font-family: var(--sg); font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 12px; }
+main.missing p { color: var(--muted); line-height: 1.5; margin: 0 0 24px; }
+.missing-actions { display: flex; gap: 10px; }
+.missing-actions .btn { flex: 1; }

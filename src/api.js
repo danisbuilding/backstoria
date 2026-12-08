@@ -26,6 +26,13 @@ export function upsertLocal(t) {
   return next;
 }
 export function removeLocal(lid) { setLocalTimelines(localTimelines().filter((x) => x.lid !== lid)); }
+// Find a timeline by its edit id. The id is also saved inside the timeline's
+// data (data.lid), so an edit link made on one device works on any device
+// signed in to the same account.
+export function findLocal(id) {
+  const list = localTimelines();
+  return list.find((x) => x.lid === id) || list.find((x) => x.data && x.data.lid === id);
+}
 export const createLocal = (data) => upsertLocal({ lid: uid(), rid: null, slug: null, isShared: true, data });
 
 // ---------- events (Gossip counts only) ----------
@@ -72,6 +79,8 @@ async function pushTimelineRaw(t, userId) {
   // re-read: another call may have created it already
   const cur = localTimelines().find((x) => x.lid === t.lid);
   if (cur && cur.rid && !t.rid) t = { ...t, rid: cur.rid, slug: cur.slug };
+  // The first edit id a timeline gets travels with it to every device.
+  if (!t.data.lid) t = { ...t, data: { ...t.data, lid: t.lid } };
   if (t.rid) {
     const { error } = await sb.from('timelines').update({ data: t.data, is_shared: t.isShared !== false }).eq('id', t.rid);
     if (error) throw error;
@@ -95,10 +104,17 @@ export async function syncMine(userId) {
   const merged = data.map((r) => {
     const l = cur.find((x) => x.rid === r.id);
     if (l && new Date(l.updatedAt) > new Date(r.updated_at)) return { ...l, slug: r.slug };
-    return { lid: l ? l.lid : uid(), rid: r.id, slug: r.slug, isShared: r.is_shared, data: r.data, updatedAt: r.updated_at };
+    return { lid: l ? l.lid : (r.data && r.data.lid) || uid(), rid: r.id, slug: r.slug, isShared: r.is_shared, data: r.data, updatedAt: r.updated_at };
   });
   const unsynced = localTimelines().filter((x) => !x.rid);
   const all = [...merged, ...unsynced];
+  // Timelines saved before edit ids travelled: record this device's id once.
+  for (const t of merged) {
+    if (t.data && !t.data.lid) {
+      t.data = { ...t.data, lid: t.lid };
+      sb.from('timelines').update({ data: t.data }).eq('id', t.rid).then(({ error }) => error && console.warn(error));
+    }
+  }
   setLocalTimelines(all);
   return all;
 }
